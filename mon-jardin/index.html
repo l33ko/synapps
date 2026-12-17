@@ -1746,11 +1746,13 @@ function zoomAt(sx, sy, f){
   view.s = ns; view.x = sx - wx * ns; view.y = sy - wy * ns; render();
 }
 function fit(bb){
-  bb = bb || gBBox();
+  if (!bb || !isFinite(bb.x0) || !isFinite(bb.w)) bb = gBBox();
   const r = stage.getBoundingClientRect(), w = Math.max(bb.w, 1), h = Math.max(bb.h, 1);
   const pad = r.width < 600 ? 34 : 56;
   view.s = clamp(Math.min((r.width - pad * 2) / w, (r.height - pad * 2) / h), 1.5, 600);
-  view.x = (r.width - w * view.s) / 2 - bb.x0 * view.s; view.y = (r.height - h * view.s) / 2 - bb.y0 * view.s; render();
+  view.x = (r.width - w * view.s) / 2 - bb.x0 * view.s; view.y = (r.height - h * view.s) / 2 - bb.y0 * view.s;
+  if (![view.x, view.y, view.s].every(isFinite)) view = {x:0, y:0, s:20};
+  render();
 }
 
 svg.addEventListener('pointerdown', e => {
@@ -2461,7 +2463,7 @@ $('#growth').addEventListener('input', e => { st.prefs.growth = e.target.value /
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#zIn').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.3); };
 $('#zOut').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.3); };
-$('#zFit').onclick = fit;
+$('#zFit').onclick = () => fit();
 $('#lockBtn').onclick = () => { st.prefs.lock = !locked(); save(); syncHeader(); render(); toast(locked() ? '🔒 Plan verrouillé : les éléments ne bougent plus (on peut toujours les modifier et en ajouter)' : '🔓 Plan déverrouillé : les éléments peuvent être déplacés'); };
 function moreMenu(on){
   const m = $('#moreMenu');
