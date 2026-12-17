@@ -23,7 +23,7 @@ create table if not exists public.frais_membres (
 
 create table if not exists public.frais_reglages (
   id         boolean primary key default true check (id),
-  itineraire text not null default 'shortest' check (itineraire in ('shortest', 'fastest'))   -- trajet de référence : plus court ou plus rapide
+  itineraire text not null default 'fastest' check (itineraire in ('shortest', 'fastest'))   -- trajet de référence : le plus rapide ou le plus court
 );
 insert into public.frais_reglages (id) values (true) on conflict do nothing;
 
@@ -114,12 +114,12 @@ create table if not exists public.frais_depenses (
   cree_le          timestamptz not null default now()
 );
 create index if not exists frais_depenses_demande on public.frais_depenses (demande_id);
-create index if not exists frais_depenses_justificatif on public.frais_depenses (justificatif);
+create unique index if not exists frais_depenses_justificatif on public.frais_depenses (justificatif);   -- un justificatif ne sert qu'une fois
 
 create table if not exists public.frais_jours (
   demande_id uuid not null references public.frais_demandes(id) on delete cascade,
   jour       date not null,
-  trajet_id  uuid references public.frais_trajets(id) on delete set null,
+  trajet_id  uuid,                                          -- sans clé étrangère : supprimer un trajet ne touche pas aux jours déjà déclarés
   depart     text not null check (char_length(depart) between 3 and 200),
   arrivee    text not null check (char_length(arrivee) between 3 and 200),
   motif      text not null check (char_length(motif) between 2 and 120),
@@ -154,6 +154,29 @@ language sql stable security definer set search_path = '' as $$
       or exists (select 1 from public.frais_vehicules v where v.carte_grise = p_nom)
       or exists (select 1 from public.frais_demandes d where d.vehicule ->> 'carte_grise' = p_nom)
 $$;
+-- fichier que l'administrateur peut ouvrir : carte grise, ou justificatif d'une demande envoyée (pas d'un brouillon)
+create or replace function public.frais_fichier_transmis(p_nom text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.frais_depenses e join public.frais_demandes d on d.id = e.demande_id where e.justificatif = p_nom and d.statut <> 'brouillon')
+      or exists (select 1 from public.frais_vehicules v where v.carte_grise = p_nom)
+      or exists (select 1 from public.frais_demandes d where d.vehicule ->> 'carte_grise' = p_nom)
+$$;
+-- une ligne ne peut pas changer pendant que sa demande part : on attend la fin de l'envoi, puis on refuse
+create or replace function public.frais_verrou_ligne() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare s text;
+begin
+  select statut into s from public.frais_demandes where id = coalesce(new.demande_id, old.demande_id) for share;
+  if s is null and tg_op = 'DELETE' then return old; end if;          -- brouillon supprimé avec ses lignes
+  if s is null or s not in ('brouillon', 'a_corriger') then raise exception 'Cette demande est déjà envoyée.'; end if;
+  return coalesce(new, old);
+end $$;
+drop trigger if exists frais_verrou on public.frais_depenses;
+create trigger frais_verrou before insert or update or delete on public.frais_depenses for each row execute function public.frais_verrou_ligne();
+drop trigger if exists frais_verrou on public.frais_jours;
+create trigger frais_verrou before insert or update or delete on public.frais_jours for each row execute function public.frais_verrou_ligne();
+revoke all on function public.frais_verrou_ligne() from public, anon, authenticated;
+
 alter table public.frais_demandes  alter column membre set default public.frais_mon_id();
 alter table public.frais_vehicules alter column membre set default public.frais_mon_id();
 alter table public.frais_trajets   alter column membre set default public.frais_mon_id();
@@ -317,7 +340,7 @@ language plpgsql security definer set search_path = '' as $$
 declare v public.frais_versements; n int; nm int; nt int; t text; m uuid; s numeric;
 begin
   if not public.frais_est_admin() then raise exception 'Accès refusé.'; end if;
-  if p_date is null then raise exception 'Indiquez la date du versement.'; end if;
+  if p_date is null or p_date < date '2020-01-01' or p_date > current_date + 60 then raise exception 'Indiquez la date du versement.'; end if;
   perform 1 from public.frais_demandes where id = any (p_demandes) order by id for update;
   select count(*), count(distinct membre), count(distinct type), min(type), min(membre::text)::uuid, sum(total) into n, nm, nt, t, m, s
     from public.frais_demandes where id = any (p_demandes) and statut = 'validee';
@@ -333,6 +356,8 @@ create or replace function public.frais_annuler_versement(p_versement uuid) retu
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.frais_est_admin() then raise exception 'Accès refusé.'; end if;
+  perform 1 from public.frais_versements where id = p_versement for update;
+  if not found then raise exception 'Ce versement n’existe plus. Rechargez la page.'; end if;
   update public.frais_demandes set statut = 'validee', versement_id = null, a_notifier = false where versement_id = p_versement;
   delete from public.frais_versements where id = p_versement;
 end $$;
@@ -341,7 +366,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['frais_mon_id()', 'frais_est_admin()', 'frais_modifiable(uuid)', 'frais_fichier_verrouille(text)', 'frais_indemnite(numeric, int, boolean, jsonb)',
+  foreach f in array array['frais_mon_id()', 'frais_est_admin()', 'frais_modifiable(uuid)', 'frais_fichier_verrouille(text)', 'frais_fichier_transmis(text)', 'frais_indemnite(numeric, int, boolean, jsonb)',
       'frais_envoyer(uuid, boolean)', 'frais_decider(uuid, text, text)', 'frais_verser(uuid[], date)', 'frais_annuler_versement(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated, service_role';
@@ -359,7 +384,7 @@ drop policy if exists "frais : supprimer" on storage.objects;
 create policy "frais : deposer" on storage.objects for insert to authenticated
   with check (bucket_id = 'frais-justificatifs' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.frais_mon_id()) is not null);
 create policy "frais : voir" on storage.objects for select to authenticated
-  using (bucket_id = 'frais-justificatifs' and (((storage.foldername(name))[1] = (select auth.uid())::text and (select public.frais_mon_id()) is not null) or (select public.frais_est_admin())));
+  using (bucket_id = 'frais-justificatifs' and (((storage.foldername(name))[1] = (select auth.uid())::text and (select public.frais_mon_id()) is not null) or ((select public.frais_est_admin()) and public.frais_fichier_transmis(name))));
 create policy "frais : supprimer" on storage.objects for delete to authenticated
   using (bucket_id = 'frais-justificatifs' and (storage.foldername(name))[1] = (select auth.uid())::text and not public.frais_fichier_verrouille(name));
 

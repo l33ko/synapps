@@ -383,6 +383,7 @@ table.bar2 input{width:100%;min-height:44px;border:1px solid #CFD1DE;border-radi
 }
 table.dense .lnk{text-align:left;justify-content:flex-start}
 @media(max-width:699px){#toast{top:calc(8px + env(safe-area-inset-top));bottom:auto}}
+.decale{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.decale span{flex:1 1 240px}
 </style>
 </head>
 <body>
@@ -512,6 +513,8 @@ function dbErr(e) {
   if (/schema cache|does not exist|Could not find the (table|function)|Bucket not found/i.test(m)) return 'La base n’est pas encore prête : il faut exécuter frais/supabase.sql dans Supabase.';
   if (/JWT|non connecté/i.test(m)) return 'Votre session a expiré. Reconnectez-vous.';
   if (/Failed to fetch|Load failed|NetworkError/i.test(m)) return 'Pas de connexion internet. Réessayez.';
+  if (/check constraint|out of range|invalid input/i.test(m)) return 'Une valeur saisie n’est pas acceptée. Vérifiez-la.';
+  if (/frais_depenses_justificatif/i.test(m)) return 'Ce justificatif sert déjà pour une autre dépense.';
   if (/row-level security|permission denied|violates|duplicate key/i.test(m)) return 'Modification refusée : cette demande a peut-être changé entre-temps. Rechargez la page.';
   return m;
 }
@@ -534,13 +537,14 @@ async function charger() {
   const [demandes, depenses, jours, vehicules, trajets, bareme, reglages, versements] = await Promise.all([
     tout('frais_demandes', ['cree_le', 'id']), tout('frais_depenses', ['jour', 'id']), tout('frais_jours', ['demande_id', 'jour']), tout('frais_vehicules', ['cree_le', 'id']),
     tout('frais_trajets', ['cree_le', 'id']), tout('frais_bareme', ['annee']), tout('frais_reglages', ['id']), tout('frais_versements', ['numero'])]);
-  D = { moi, admin: moi.role === 'admin', membres, demandes, depenses, jours, vehicules, trajets, bareme, reglages: reglages[0] || { itineraire: 'shortest' }, versements };
+  S.decale = false;
+  D = { moi, admin: moi.role === 'admin', membres, demandes, depenses, jours, vehicules, trajets, bareme, reglages: reglages[0] || { itineraire: 'fastest' }, versements };
 }
 // écritures l'une après l'autre ; en cas d'échec on recharge l'état réel
 let file = Promise.resolve();
 function ecrire(fn) {
   const p = file.then(fn);
-  file = p.catch(async e => { toast(dbErr(e), true); try { await charger(); } catch {} peindre(); });
+  file = p.catch(async e => { toast(dbErr(e), true); S.decale = true; if (D && /internet/.test(dbErr(e))) peindre(); try { await charger(); } catch {} if (D) peindre(); });
   return p;
 }
 const dem = id => D.demandes.find(d => d.id === id);
@@ -652,6 +656,11 @@ async function distanceRoute(a, b) {
 }
 
 /* ---------- affichage général ---------- */
+// Un redessin pendant un appui remplacerait le bouton touché et le clic serait perdu : on attend la fin du geste.
+let appui = false, attente = [], tAppui;
+addEventListener('pointerdown', () => { clearTimeout(tAppui); appui = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { clearTimeout(tAppui); tAppui = setTimeout(() => { appui = false; attente.splice(0).forEach(f => f()); }, 120); }, true);
+const plusTard = f => appui ? attente.push(f) : setTimeout(f);
 let tToast;
 function toast(m, mal) {
   const t = $('#toast'); t.innerHTML = `<div class="tt">${ic(mal ? 'alert' : 'check')}<span>${esc(m)}</span></div>`;
@@ -673,7 +682,7 @@ function peindre() {
   if (!AUTH) corps = connexion();
   else if (!D) corps = '<main class="wrap"><p class="muted" role="status">Chargement…</p></main>';
   else if (D.refuse) corps = refuse();
-  else corps = `<main class="wrap">${({ accueil, mois: ecranMois, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
+  else corps = `<main class="wrap">${S.decale ? `<div class="callout bad decale" role="alert"><span><b>Vos dernières modifications n’ont pas pu être enregistrées.</b> Ce qui est affiché n’est peut-être pas à jour.</span><button type="button" class="btn" data-act="recharger">Recharger</button></div>` : ''}${({ accueil, mois: ecranMois, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
   app.innerHTML = entete() + corps;
   if (id) { const e = document.getElementById(id); if (e && app.contains(e)) { e.focus({ preventScroll: true }); if (sel) try { e.setSelectionRange(...sel); } catch {} } }
   poserImages();
@@ -996,7 +1005,7 @@ function ecranReglages() {
   const i = (c, k, n) => `<input inputmode="decimal" id="b-${c}-${k}" data-cv="${c}" data-i="${k}" value="${k === 2 ? String(t[c][2]).replace('.', ',') : (+t[c][k]).toFixed(3).replace('.', ',')}" aria-label="${c} CV, ${n}">`;
   return `<h1 class="pagetitle">Réglages</h1><div class="setgrid"><div><section class="card"><h2>Salariés autorisés</h2><p class="muted" style="margin:4px 0 8px">Seules ces adresses ont accès à l’outil.</p>${D.membres.filter(m => m.role === 'salarie').sort((a, b) => b.actif - a.actif || nomM(a).localeCompare(nomM(b))).map(m => `<div class="rowcard"><div class="main"><b>${esc(nomM(m))}</b> ${m.actif ? '' : '<span class="tag b">accès retiré</span>'}<div class="muted" style="overflow-wrap:anywhere">${esc(m.email)}</div></div><button type="button" class="btn" data-act="membre" data-id="${m.id}" aria-label="Modifier ${esc(nomM(m))}">Modifier</button><button type="button" class="btn ${m.actif ? 'dng' : ''}" data-act="acces" data-id="${m.id}">${m.actif ? 'Retirer l’accès' : 'Rétablir'}</button></div>`).join('')}
     <button type="button" class="btn pri" style="margin-top:12px" data-act="membre">${ic('plus')}Ajouter un salarié</button></section>
-   <section class="card"><h2>Distance proposée</h2><p class="muted" style="margin:4px 0 8px">Calculée entre les deux adresses du trajet. Le salarié peut la modifier en expliquant pourquoi.</p>${[['shortest', 'La plus courte', 'Moins de km, mais souvent par de petites routes, sans autoroute.'], ['fastest', 'La plus rapide', 'Proche du trajet réel en voiture.']].map(([k, l, s]) => `<button type="button" class="opt" id="it-${k}" data-act="itineraire" data-k="${k}" aria-pressed="${D.reglages.itineraire === k}"><span class="o2">${l}<small>${s}</small></span></button>`).join('')}<p class="hint">S’applique aux prochains trajets enregistrés.</p></section></div>
+   <section class="card"><h2>Distance proposée</h2><p class="muted" style="margin:4px 0 8px">Calculée entre les deux adresses du trajet. Le salarié peut la modifier en expliquant pourquoi.</p>${[['fastest', 'Trajet le plus rapide', 'Proche du trajet réel en voiture.'], ['shortest', 'Trajet le plus court', 'Moins de km, mais souvent par de petites routes, sans autoroute.']].map(([k, l, s]) => `<button type="button" class="opt" id="it-${k}" data-act="itineraire" data-k="${k}" aria-pressed="${D.reglages.itineraire === k}"><span class="o2">${l}<small>${s}</small></span></button>`).join('')}<p class="hint">S’applique aux prochains trajets enregistrés.</p></section></div>
    <section class="card"><div class="sech" style="padding:0 0 10px;border:0"><h2>Barème kilométrique</h2><span class="sp"></span><select class="inp" style="width:auto" id="bAn" data-ch="annee" aria-label="Année">${ans.map(a => `<option ${a === an ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
     ${an > 2026 && JSON.stringify(t) === JSON.stringify(tauxAnnee(an - 1)) ? `<p class="callout info" style="margin-bottom:10px">Identique à ${an - 1}. Mettez-le à jour quand le barème officiel ${an} paraît.</p>` : ''}
     <form data-form="bareme" novalidate><table class="bar2"><thead><tr><th>CV</th><th>Jusqu’à 5${NB}000${NB}km<br>€/km</th><th>5${NB}001 à 20${NB}000${NB}km<br>€/km</th><th><br>+ montant fixe</th><th>Au-delà<br>€/km</th></tr></thead><tbody>${[3, 4, 5, 6, 7].map(c => `<tr><th scope="row">${c === 3 ? '3 et −' : c === 7 ? '7 et +' : c}</th><td data-l="Jusqu’à 5 000 km, €/km">${i(c, 0, 'jusqu’à 5 000 km')}</td><td data-l="5 001 à 20 000 km, €/km">${i(c, 1, 'de 5 001 à 20 000 km')}</td><td data-l="+ montant fixe, €">${i(c, 2, 'montant fixe')}</td><td data-l="Au-delà, €/km">${i(c, 3, 'au-delà de 20 000 km')}</td></tr>`).join('')}</tbody></table>
@@ -1062,7 +1071,7 @@ async function fairePdf(d, cache = new Map()) {
     const oct = await lireF(p);
     if (estPdf(p)) {
       try { const s = await PDFDocument.load(oct); (await doc.copyPages(s, s.getPageIndices())).forEach(x => doc.addPage(x)); continue; }
-      catch { page(); ecris(t, M, y, { b: 1 }); y -= 16; ecris('Ce PDF est protégé : il est fourni dans un fichier séparé.', M, y); continue; }
+      catch { page(); couper(t, W - 2 * M, 9.5, B).forEach(x => { ecris(x, M, y, { b: 1 }); y -= 13; }); ecris('Ce PDF est protégé et ne peut pas être joint ici. Il est fourni à part dans l’export.', M, y - 3); continue; }
     }
     page(); const tt = couper(t, W - 2 * M, 9.5, B); tt.forEach(x => { ecris(x, M, y, { b: 1 }); y -= 13; });
     const img = await doc.embedJpg(oct), k = Math.min((W - 2 * M) / img.width, (y - M) / img.height, 1.5), w = img.width * k, h = img.height * k;
@@ -1092,6 +1101,8 @@ async function archive(ds) {                               // PDF de chaque dema
   for (const d of ds) {
     const pdf = await fairePdf(d, cache); add(nomPdf(d), '.pdf', pdf);
     const pre = `justificatifs/${ascii(membre(d.membre).nom || nomM(membre(d.membre)))}_`;
+    const cg = d.type === 'km' && calculKm(d).v?.carte_grise;
+    if (cg) add(`${pre}carte-grise_${d.mois.slice(0, 7)}`, estPdf(cg) ? '.pdf' : '.jpg', cache.get(cg));
     if (d.type === 'ndf') for (const e of depDe(d.id)) if (e.justificatif) add(`${pre}${e.jour}_${ascii(e.categorie)}_${ascii(e.description).slice(0, 40)}_${(+e.montant).toFixed(2).replace('.', '-')}`, estPdf(e.justificatif) ? '.pdf' : '.jpg', cache.get(e.justificatif));
   }
   return zip(out);
@@ -1111,12 +1122,14 @@ const garantirReleve = m => garantir(() => releve(m), { type: 'km', mois: m + '-
 const garantirNote = () => garantir(noteEnCours, { type: 'ndf' });
 const deTrajet = t => ({ trajet_id: t.id, depart: t.depart, arrivee: t.arrivee, motif: t.motif, ar: t.ar, km_propose: t.km_propose, km: t.km, ecart: t.ecart });
 function cocher(dates, t) {                                // affichage immédiat, écriture à la suite
-  const m = dates[0].slice(0, 7);
-  return ecrire(async () => {
-    const d = await garantirReleve(m); if (!modifiable(d)) return;
+  const m = dates[0].slice(0, 7), ajouter = d => {
     const l = dates.filter(x => !D.jours.some(j => j.demande_id === d.id && j.jour === x)).map(jour => ({ demande_id: d.id, jour, ...deTrajet(t) }));
-    if (!l.length) return;
-    D.jours.push(...l); peindre(); await q(sb.from('frais_jours').insert(l));
+    D.jours.push(...l); peindre(); return l;
+  };
+  const d0 = releve(m), l0 = d0 && modifiable(d0) ? ajouter(d0) : null;
+  return ecrire(async () => {
+    const d = d0 || await garantirReleve(m); if (!modifiable(d)) return;
+    const l = l0 || ajouter(d); if (l.length) await q(sb.from('frais_jours').insert(l));
   });
 }
 function retirer(d, dates) {
@@ -1157,7 +1170,8 @@ async function telechargerVersement(v) {
   await travailler('Préparation de l’export…', async () => {
     const ds = D.demandes.filter(d => d.versement_id === v.id);
     enregistrer(await archive(ds), `versement-${String(v.numero).padStart(4, '0')}_${ascii(nomM(membre(v.membre)))}_${v.verse_le}.zip`);
-    v.exporte_le = new Date().toISOString(); await ecrire(() => q(sb.from('frais_versements').update({ exporte_le: v.exporte_le }).eq('id', v.id))); peindre(); toast('Export téléchargé.');
+    v.exporte_le = new Date().toISOString(); peindre();
+    if (await ecrire(() => q(sb.from('frais_versements').update({ exporte_le: v.exporte_le }).eq('id', v.id))).then(() => 1, () => 0)) toast('Export téléchargé.');
   });
 }
 async function rpc(nom, args) { const r = await q(sb.rpc(nom, args)); return Array.isArray(r) ? r[0] : r; }
@@ -1250,7 +1264,7 @@ const ACT = {
   async envoi(el) { await file; if (dem(el.dataset.id)) ouvrir({ t: 'envoi', id: el.dataset.id }); },
   async envoyer() {
     const p = S.p; p.occupe = true; p.err = ''; panneau();
-    try { const d = await rpc('frais_envoyer', { p_demande: p.id, p_certifie: !!p.cert }); await charger(); fermer(true); go('#/'); toast(`Demande envoyée : ${fmt(d.total)}.`); notifier([p.id]); }
+    try { const d = await rpc('frais_envoyer', { p_demande: p.id, p_certifie: !!p.cert }); majD(d); notifier([p.id]); try { await charger(); } catch { S.decale = true; } fermer(true); go('#/'); toast(`Demande envoyée : ${fmt(d.total)}.`); }
     catch (e) { erreur(dbErr(e)); }
   },
   async pdf(el) {
@@ -1276,7 +1290,7 @@ const ACT = {
   verser: el => ouvrir({ t: 'verser', ids: el.dataset.ids.split(','), f: { date: aujourdhui() } }),
   async verserOk() {
     const p = S.p, f = lire(); if (!f.date) return erreur('Indiquez la date du versement.'); p.occupe = true; p.err = ''; panneau();
-    try { const v = await rpc('frais_verser', { p_demandes: p.ids, p_date: f.date }); await charger(); fermer(true); go('#/versements'); toast(`Versement de ${fmt(v.total)} enregistré. Vous pouvez exporter les justificatifs.`); notifier(p.ids); } catch (e) { erreur(dbErr(e)); }
+    try { const v = await rpc('frais_verser', { p_demandes: p.ids, p_date: f.date }); notifier(p.ids); try { await charger(); } catch { S.decale = true; } fermer(true); go('#/versements'); toast(`Versement de ${fmt(v.total)} enregistré. Vous pouvez exporter les justificatifs.`); } catch (e) { erreur(dbErr(e)); }
   },
   exporter: el => telechargerVersement(D.versements.find(v => v.id === el.dataset.id)),
   annulerVersement(el) { const v = D.versements.find(x => x.id === el.dataset.id); ouvrir({ t: 'confirmer', titre: 'Annuler ce versement ?', texte: `Les demandes de ${nomM(membre(v.membre))} (${fmt(v.total)}) repassent « à verser ».`, ok: 'Annuler le versement', danger: 1, fn: () => ecrire(async () => { await q(sb.rpc('frais_annuler_versement', { p_versement: v.id })); await charger(); peindre(); }) }); },
@@ -1315,13 +1329,13 @@ const CH = {
   },
   dep(el) {                                                // cellule du tableau
     const e = D.depenses.find(x => x.id === el.dataset.id), k = el.dataset.k; let v = el.value.trim();
-    if (k === 'montant') { v = nombre(v); if (!(v >= 0 && v < 100000)) { toast('Montant non reconnu.', true); return setTimeout(peindre); } v = Math.round(v * 100) / 100; }
-    if (k === 'jour' && (!v || v > aujourdhui())) { toast('Date non valable.', true); return setTimeout(peindre); }
-    e[k] = v; setTimeout(peindre); ecrire(() => q(sb.from('frais_depenses').update({ [k]: v }).eq('id', e.id)));
+    if (k === 'montant') { v = nombre(v); if (!(v >= 0 && v < 100000)) { toast('Montant non reconnu.', true); return plusTard(peindre); } v = Math.round(v * 100) / 100; }
+    if (k === 'jour' && (!v || v > aujourdhui())) { toast('Date non valable.', true); return plusTard(peindre); }
+    e[k] = v; plusTard(peindre); ecrire(() => q(sb.from('frais_depenses').update({ [k]: v }).eq('id', e.id)));
   },
-  vehRel(el) { const d = dem(el.dataset.id); d.vehicule_id = el.value; setTimeout(peindre); ecrire(() => q(sb.from('frais_demandes').update({ vehicule_id: el.value }).eq('id', d.id))); },
+  vehRel(el) { const d = dem(el.dataset.id); d.vehicule_id = el.value; plusTard(peindre); ecrire(() => q(sb.from('frais_demandes').update({ vehicule_id: el.value }).eq('id', d.id))); },
   trajetAR() { const p = S.p; if (p.calcul) return lire(); const f = lire(), k = f.ar ? 2 : .5, n = nombre(f.km); if (n > 0) f.km = fmtN(Math.round(n * k * 10) / 10); if (p.propose != null) p.propose = p.aller ? Math.round(p.aller * (f.ar ? 20 : 10)) / 10 : Math.round(p.propose * k * 10) / 10; redist(); },
-  trajetKm() { setTimeout(() => { if (S.p?.t === 'trajet') { lire(); redist(); } }); },
+  trajetKm() { plusTard(() => { if (S.p?.t === 'trajet' && !S.p.occupe) { lire(); redist(); } }); },
   cert(el) { S.p.cert = el.checked; $('#bEnv').disabled = !el.checked; },
   fStatut(el) { S.adm.statut = el.value; S.adm.coches.clear(); peindre(); }, fMembre(el) { S.adm.membre = el.value; S.adm.coches.clear(); peindre(); },
   coche(el) { S.adm.coches[el.checked ? 'add' : 'delete'](el.dataset.id); peindre(); }, cocheTout(el) { S.adm.coches = new Set(el.checked ? filtrees().map(d => d.id) : []); peindre(); },
@@ -1374,7 +1388,7 @@ document.addEventListener('input', ev => {                 // suggestions d'adre
 function choisir(k, li) { const p = S.p, t = li.textContent; $('#f-' + k).value = t; $('#l-' + k).hidden = true; p.xy[k] = { t, xy: li.dataset.xy.split(',').map(Number) }; calculer(); }
 document.addEventListener('pointerdown', ev => { const li = ev.target.closest('li[role=option]'); if (li) { ev.preventDefault(); } });
 document.addEventListener('click', ev => { const li = ev.target.closest('li[role=option]'); if (li) choisir(li.id.split('-')[1], li); });
-document.addEventListener('focusout', ev => { const k = ev.target.dataset?.adr; if (!k || S.p?.t !== 'trajet') return; const ul = $('#l-' + k); if (ul) ul.hidden = true; const p = S.p, v = ev.target.value.trim(); if (v && p.xy[k]?.t !== v && v !== p.vu?.[k]) { (p.vu ||= {})[k] = v; lire(); if (!p.id || p.f.depart !== D.trajets.find(t => t.id === p.id)?.depart || p.f.arrivee !== D.trajets.find(t => t.id === p.id)?.arrivee) setTimeout(() => { if (S.p === p && !p.calcul) calculer(); }); } });
+document.addEventListener('focusout', ev => { const k = ev.target.dataset?.adr; if (!k || S.p?.t !== 'trajet') return; const ul = $('#l-' + k); if (ul) ul.hidden = true; const p = S.p, v = ev.target.value.trim(); if (v && p.xy[k]?.t !== v && v !== p.vu?.[k]) { (p.vu ||= {})[k] = v; lire(); if (!p.id || p.f.depart !== D.trajets.find(t => t.id === p.id)?.depart || p.f.arrivee !== D.trajets.find(t => t.id === p.id)?.arrivee) plusTard(() => { if (S.p === p && !p.calcul && !p.occupe) calculer(); }); } });
 
 /* ---------- démarrage ---------- */
 async function demarrer() {
