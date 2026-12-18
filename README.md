@@ -8,7 +8,7 @@ La page d'accueil ([`index.html`](index.html)) présente toutes les applications
 |---|---|---|
 | Mon cahier du CP | [`cahier-du-cp/`](cahier-du-cp/) | Lecture, écriture et calcul pour les enfants de CP. |
 | Recettes | [`recettes/`](recettes/) | Carnet de recettes partagé en famille, avec import depuis un lien. |
-| Frais | [`frais/`](frais/) | Notes de frais et frais km des salariés de Synapsium (accès sur inscription, non listée sur l'accueil). |
+| Suivi Frais et IK | [`frais/`](frais/) | Notes de frais et frais km des salariés de Synapsium (accès sur inscription, non listée sur l'accueil). |
 | Synapse | [`synapse/`](synapse/) | Entraînement cérébral : 5 exercices au hasard par jour, 20 jeux, suivi de performance par thème. |
 | Mon jardin | [`mon-jardin/`](mon-jardin/) | Éditeur de plan de jardin à l'échelle, façon paysagiste. |
 | Pixel arts | [`pixel-arts/`](pixel-arts/) | Modèles de pixel art à recopier sur papier ou en perles à repasser. |
@@ -95,7 +95,7 @@ Des modèles de pixel art pour les enfants, à recopier sur papier quadrillé ou
 - **Image à garder** : une image du modèle avec sa légende, à enregistrer ou imprimer.
 - **Créer** : transformer une image en pixel art (taille et nombre de couleurs réglables, couleurs de perles courantes) ou dessiner case par case. Les créations s'ajoutent au catalogue dans « Mes modèles », enregistrées dans le navigateur de l'appareil.
 
-## Frais
+## Suivi Frais et IK
 
 Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (Synapps_test, puis Synapps_public) :
 

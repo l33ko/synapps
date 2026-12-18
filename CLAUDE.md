@@ -132,7 +132,7 @@ Des agents spécialisés sont définis dans `.claude/agents/`. Ce sont d'autres 
 ## Organisation du dépôt
 
 - Une app = un dossier avec un seul `index.html` autonome (HTML, CSS, JS dans le fichier, sans outil de build). Page d'accueil : `index.html` à la racine.
-- Apps : `cahier-du-cp`, `frais` (salariés de Synapsium, absente de la page d'accueil), `mon-jardin`, `pixel-arts`, `recettes`, `synapse`.
+- Apps : `cahier-du-cp`, `frais` (« Suivi Frais et IK », salariés de Synapsium, absente de la page d'accueil), `mon-jardin`, `pixel-arts`, `recettes`, `synapse`.
 - Interface et textes **en français**, pensés pour iPhone autant que pour ordinateur, sans oublier Android (les visiteurs ne sont pas tous sur iPhone).
 - Chaque page se termine par le script « SynApps — nouvelle version disponible ? » (bandeau de mise à jour contre le cache) : le conserver dans toute nouvelle page. Il compare les scripts et styles de la page affichée avec ceux de la page en ligne : **tout script placé après lui** (comme celui du badge « Version test ») doit porter l'attribut `data-runtime`, sinon le bandeau s'affiche à tort à chaque ouverture.
 - Synchronisation des apps publiques : projets Supabase **Synapps_public** / **Synapps_test** (voir plus haut ; URL et clé publique *publishable* dans la constante `SB` de chaque app), session commune `synapps-auth`, connexion par lien reçu par e-mail (envoi via Brevo). Les scripts `supabase.sql` de chaque app sont à exécuter par le propriétaire dans le SQL Editor. Ne jamais mettre de clé secrète (`service_role`, `sb_secret_…`) dans le dépôt.
