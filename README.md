@@ -116,7 +116,7 @@ Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (S
 
 1. **SQL Editor** : exécuter [`frais/supabase.sql`](frais/supabase.sql), puis inscrire l'administrateur (commande en tête du script, à ne pas enregistrer dans le dépôt).
 2. **Edge Functions → Deploy a new function → Via Editor** : nom `frais-notifie`, coller [`frais/frais-notifie.ts`](frais/frais-notifie.ts), laisser « Verify JWT » activé.
-3. **Edge Functions → Secrets** : `BREVO_API_KEY` (Brevo → SMTP & API → Clés API).
+3. **Edge Functions → Secrets** : `BREVO_API_KEY` (Brevo → SMTP & API → Clés API). L'expéditeur des notifications, compta@synapsium.com, doit être déclaré dans Brevo (Expéditeurs). Les codes de connexion, eux, partent de l'adresse SMTP du projet, commune à toutes les apps.
 4. Dans l'app, « Réglages » : ajouter les salariés, vérifier le barème et la distance de référence.
 
 La distance vient du service public Géoplateforme de l'IGN (sans clé). Les PDF et l'export comptable sont fabriqués dans le navigateur.

@@ -22,7 +22,7 @@ const CORS = {
 const reply = (data: unknown) =>
   new Response(JSON.stringify(data), { headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-const EXPEDITEUR = { name: 'Frais Synapsium', email: 'connexion@synapsium.com' };
+const EXPEDITEUR = { name: 'Synapsium Compta', email: 'compta@synapsium.com' };   // vraie boîte : les réponses y arrivent. À déclarer dans Brevo > Expéditeurs
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
@@ -49,7 +49,7 @@ function message(d, lien) {
 }
 const page = (corps, bouton, lien) => `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1E2230;max-width:520px">
 <p>Bonjour,</p>${corps}<p style="margin:24px 0"><a href="${lien}" style="background:#4A45E8;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">${bouton}</a></p>
-<p style="color:#5B6072;font-size:13px">Message automatique de l’outil de frais de Synapsium.</p></div>`;
+<p style="color:#5B6072;font-size:13px">Message envoyé par l’outil de frais de Synapsium. Une question ? Répondez à cet e-mail.</p></div>`;
 
 async function envoyer(cle, dest, sujet, html) {
   const r = await fetch('https://api.brevo.com/v3/smtp/email', {
