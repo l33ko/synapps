@@ -95,7 +95,6 @@ Des modèles de pixel art pour les enfants, à recopier sur papier quadrillé ou
 - **Image à garder** : une image du modèle avec sa légende, à enregistrer ou imprimer.
 - **Créer** : transformer une image en pixel art (taille et nombre de couleurs réglables, couleurs de perles courantes) ou dessiner case par case. Les créations s'ajoutent au catalogue dans « Mes modèles », enregistrées dans le navigateur de l'appareil.
 
-
 ## Frais
 
 Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (Synapps_test, puis Synapps_public) :
