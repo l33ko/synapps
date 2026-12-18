@@ -105,7 +105,7 @@ create table if not exists public.frais_depenses (
   id               uuid primary key default gen_random_uuid(),
   demande_id       uuid not null references public.frais_demandes(id) on delete cascade,
   jour             date not null,
-  categorie        text not null check (categorie in ('Repas', 'Transport', 'Hébergement', 'Matériel', 'Abonnement', 'Autre')),
+  categorie        text not null,                            -- liste contrôlée plus bas (frais_depenses_categorie_check)
   description      text not null default '' check (char_length(description) < 300),
   client           text not null default '' check (char_length(client) < 120),
   montant          numeric(10,2) not null check (montant >= 0 and montant < 100000),
@@ -130,6 +130,12 @@ create table if not exists public.frais_jours (
   montant    numeric(10,2),
   primary key (demande_id, jour)
 );
+
+-- Liste des catégories. Pour la changer : adapter la correspondance et la liste, puis relancer tout le script.
+drop trigger if exists frais_verrou on public.frais_depenses;        -- recréé plus bas
+alter table public.frais_depenses drop constraint if exists frais_depenses_categorie_check;
+update public.frais_depenses set categorie = case categorie when 'Repas' then 'Repas d’affaires' else 'Autres' end where categorie in ('Repas', 'Hébergement', 'Autre');
+alter table public.frais_depenses add constraint frais_depenses_categorie_check check (categorie in ('Repas d’affaires', 'Transport', 'Matériel', 'Abonnement', 'Cadeaux clients', 'Autres'));
 
 -- ---------- Qui suis-je ? ----------
 create or replace function public.frais_mon_id() returns uuid
@@ -279,9 +285,9 @@ begin
     if exists (select 1 from public.frais_depenses e where e.demande_id = d.id and (e.justificatif is null or not exists
         (select 1 from storage.objects o where o.bucket_id = 'frais-justificatifs' and o.name = e.justificatif)))
       then raise exception 'Il manque un justificatif.'; end if;
-    if exists (select 1 from public.frais_depenses where demande_id = d.id and (montant <= 0 or jour > aujourdhui or btrim(description) = ''))
-      then raise exception 'Une dépense est incomplète : vérifiez la date, la description et le montant.'; end if;
-    if exists (select 1 from public.frais_depenses where demande_id = d.id and categorie = 'Repas' and btrim(client) = '')
+    if exists (select 1 from public.frais_depenses where demande_id = d.id and (montant <= 0 or jour > aujourdhui))
+      then raise exception 'Une dépense est incomplète : vérifiez la date et le montant.'; end if;
+    if exists (select 1 from public.frais_depenses where demande_id = d.id and categorie = 'Repas d’affaires' and btrim(client) = '')
       then raise exception 'Indiquez le nom du client pour chaque repas.'; end if;
   else
     select count(*) into n from public.frais_jours where demande_id = d.id;

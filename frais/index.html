@@ -384,6 +384,16 @@ table.bar2 input{width:100%;min-height:44px;border:1px solid #CFD1DE;border-radi
 table.dense .lnk{text-align:left;justify-content:flex-start}
 @media(max-width:699px){#toast{top:calc(8px + env(safe-area-inset-top));bottom:auto}}
 .decale{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.decale span{flex:1 1 240px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}.duo .card{margin:0}@media(max-width:699px){.duo{grid-template-columns:1fr;gap:12px;margin-bottom:14px}}
+.bilan .gros{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;margin-top:8px}.bilan .k2{font-size:20px;color:var(--slate)}
+.repart{display:flex;flex-wrap:wrap;gap:8px 22px;margin:12px 0 10px}.repart dt{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--slate)}.repart dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums}.repart i{width:8px;height:8px;border-radius:50%}.p0{background:#8A90A3}.p1{background:#2E6BD6}.p2{background:#12868D}
+.monthbar h2{font-family:Outfit,sans-serif;font-weight:600;font-size:24px;margin:0}.monthbar h2::first-letter,.maj::first-letter{text-transform:uppercase}.maj{display:inline-block}
+.mgrid{grid-template-areas:"c k" "h h"}.histw{grid-area:h}.kmw .send{margin-bottom:16px}
+.rowcard.ici{box-shadow:inset 3px 0 0 var(--indigo);padding-left:12px}
+.ngrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}@media(max-width:1100px){.ngrid{display:flex;flex-direction:column;align-items:stretch}.ngrid aside{order:-1}.ngrid .card{margin-bottom:0}}
+.duob{margin-top:16px}.duob .btn{flex:1 1 200px}.pfoot .btn.full{flex:1 1 100%}
+@media(max-width:899px){.monthbar h2{flex:1;text-align:center;font-size:21px}.monthbar .sp{display:none}}
+.duob.haut{margin:0 0 16px}@media(min-width:900px){.duob.haut .btn{flex:0 0 auto;min-width:220px}}
 </style>
 </head>
 <body>
@@ -464,7 +474,9 @@ const IC={
  back:'<path d="M11 5l-7 7 7 7M4 12h16"/>'
 };
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
-const CATS = ['Repas', 'Transport', 'Hébergement', 'Matériel', 'Abonnement', 'Autre'];
+const CATS = ['Repas d’affaires', 'Transport', 'Matériel', 'Abonnement', 'Cadeaux clients', 'Autres'];
+const REPAS = CATS[0], AVEC_CLIENT = [CATS[0], CATS[4]];  // client obligatoire pour un repas, conseillé pour un cadeau
+const libE = e => e.description.trim() || e.categorie;   // la note est facultative
 const STATUTS = { brouillon: 'Brouillon', envoyee: 'Envoyée', a_corriger: 'À corriger', validee: 'Validée', refusee: 'Refusée', remboursee: 'Remboursée' };
 const chip = s => `<span class="chip s-${s}">${STATUTS[s]}</span>`;
 const modifiable = d => !d || d.statut === 'brouillon' || d.statut === 'a_corriger';
@@ -581,10 +593,9 @@ const totalD = d => modifiable(d) ? (d.type === 'km' ? calculKm(d).total : somme
 function manques(d) {                                      // ce qui empêche l'envoi : [{ msg, dep? , act? }]
   const out = [], auj = aujourdhui();
   if (d.type === 'ndf') for (const e of depDe(d.id)) {
-    const n = `${dcourt(e.jour)}, ${e.description || e.categorie}`;
+    const n = `${dcourt(e.jour)}, ${libE(e)}`;
     if (!e.justificatif) out.push({ dep: e.id, msg: `${n} : justificatif manquant.` });
-    if (!e.description.trim()) out.push({ dep: e.id, msg: `${n} : description manquante.` });
-    if (e.categorie === 'Repas' && !e.client.trim()) out.push({ dep: e.id, msg: `${n} : nom du client manquant.` });
+    if (e.categorie === REPAS && !e.client.trim()) out.push({ dep: e.id, msg: `${n} : nom du client manquant.` });
     if (!(+e.montant > 0)) out.push({ dep: e.id, msg: `${n} : montant manquant.` });
     if (e.jour > auj) out.push({ dep: e.id, msg: `${n} : date dans le futur.` });
   } else {
@@ -670,7 +681,7 @@ const go = h => { if (location.hash === h) route(); else location.hash = h; };
 function entete() {
   const nav = D && !D.refuse ? (D.admin
     ? [['synthese', 'Synthèse'], ['demandes', 'Demandes'], ['versements', 'Versements'], ['reglages', 'Réglages']]
-    : [['accueil', 'Accueil'], ['mois', 'Mon mois']]) : [];
+    : [['accueil', 'Accueil'], ['km', 'Frais km'], ['notes', 'Notes de frais']]) : [];
   const n = D?.admin ? D.demandes.filter(d => d.statut === 'envoyee').length : 0;
   return `<header class="hdr"><div class="in"><div class="brand">${LOGO}<span>Frais</span></div>
    ${nav.length ? `<nav class="nav" aria-label="Rubriques">${nav.map(([k, l]) => `<button type="button" data-act="aller" data-h="#/${k === 'accueil' ? '' : k}" ${S.page === k ? 'aria-current="page"' : ''}>${l}${k === 'demandes' && n ? `<span class="badge" aria-label="${n} à traiter">${n}</span>` : ''}</button>`).join('')}</nav>` : ''}
@@ -682,7 +693,7 @@ function peindre() {
   if (!AUTH) corps = connexion();
   else if (!D) corps = '<main class="wrap"><p class="muted" role="status">Chargement…</p></main>';
   else if (D.refuse) corps = refuse();
-  else corps = `<main class="wrap">${S.decale ? `<div class="callout bad decale" role="alert"><span><b>Vos dernières modifications n’ont pas pu être enregistrées.</b> Ce qui est affiché n’est peut-être pas à jour.</span><button type="button" class="btn" data-act="recharger">Recharger</button></div>` : ''}${({ accueil, mois: ecranMois, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
+  else corps = `<main class="wrap">${S.decale ? `<div class="callout bad decale" role="alert"><span><b>Vos dernières modifications n’ont pas pu être enregistrées.</b> Ce qui est affiché n’est peut-être pas à jour.</span><button type="button" class="btn" data-act="recharger">Recharger</button></div>` : ''}${({ accueil, km: ecranKm, notes: ecranNotes, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
   app.innerHTML = entete() + corps;
   if (id) { const e = document.getElementById(id); if (e && app.contains(e)) { e.focus({ preventScroll: true }); if (sel) try { e.setSelectionRange(...sel); } catch {} } }
   poserImages();
@@ -700,9 +711,9 @@ async function route() {
     if (p === 'demandes') S.adm.sel = null;
     if (p === 'demande') { S.page = 'demandes'; S.adm.sel = dem(x) ? x : null; if (S.adm.sel) S.adm.vus.add(x); else toast('Cette demande n’est pas disponible.', true); }
   } else {
-    S.page = ['mois', 'demande'].includes(p) ? p : 'accueil'; S.jour = null;
-    if (p === 'mois') S.mois = /^\d{4}-\d\d$/.test(x || '') && x >= MOIS_MIN && x <= moisMax() ? x : S.mois || moisMax();
-    if (p === 'demande') { const d = dem(x); if (!d) { S.page = 'accueil'; } else if (d.type === 'km' && modifiable(d)) { S.page = 'mois'; S.mois = d.mois.slice(0, 7); } else S.demande = x; }
+    S.page = p === 'mois' ? 'km' : ['km', 'notes', 'demande'].includes(p) ? p : 'accueil'; S.jour = null;
+    if (S.page === 'km') S.mois = /^\d{4}-\d\d$/.test(x || '') && x >= MOIS_MIN && x <= moisMax() ? x : S.mois || moisMax();
+    if (p === 'demande') { const d = dem(x); if (!d) S.page = 'accueil'; else if (d.type === 'km' && modifiable(d)) { S.page = 'km'; S.mois = d.mois.slice(0, 7); } else if (d.statut === 'brouillon') S.page = 'notes'; else S.demande = x; }
   }
   fermer(true); peindre(); scrollTo(0, 0);
 }
@@ -737,61 +748,81 @@ function ligneD(d) {
   return `<div class="rowcard"><div class="main"><b>${titre(d)}</b><div class="muted">${n}${d.type === 'km' ? ', ' + fmtKm(calculKm(d).km) : ''}${m ? ` <span class="tag w">${pl(m, 'point')} à compléter</span>` : ''}</div></div>
    <div class="num"><b>${fmt(totalD(d))}</b></div>${chip(d.statut)}<button class="btn ${d.statut === 'a_corriger' ? 'pri' : ''}" type="button" data-act="ouvrir" data-id="${d.id}" aria-label="${modifiable(d) ? 'Continuer' : 'Voir'} : ${titre(d)}">${d.statut === 'brouillon' ? 'Continuer' : d.statut === 'a_corriger' ? 'Corriger' : 'Voir'}</button></div>`;
 }
+const plein = d => d.type === 'km' ? joursDe(d.id).length : depDe(d.id).length;
+const anneesDe = type => [...new Set([+moisMax().slice(0, 4), ...D.demandes.filter(d => d.type === type && plein(d)).map(anneeD)])].sort((a, b) => b - a);
+const anneeD = d => d.type === 'ndf' && d.statut === 'brouillon' ? +moisMax().slice(0, 4) : +moisD(d).slice(0, 4);
+// bilan de l'année : tout ce qui n'est pas refusé, réparti en trois états dont la somme fait le total
+function bilan(type, an) {
+  const l = D.demandes.filter(d => d.type === type && d.statut !== 'refusee' && plein(d) && anneeD(d) === an), g = s => somme(l.filter(d => s.includes(d.statut)), totalD);
+  return { total: somme(l, totalD), prep: g(['brouillon', 'a_corriger']), env: g(['envoyee', 'validee']), remb: g(['remboursee']), km: Math.round(l.reduce((a, d) => a + (type === 'km' ? calculKm(d).km : 0), 0) * 10) / 10 };
+}
+const repart = b => `<dl class="repart"><div><dt><i class="p0"></i>En préparation</dt><dd>${fmt(b.prep)}</dd></div><div><dt><i class="p1"></i>Envoyé</dt><dd>${fmt(b.env)}</dd></div><div><dt><i class="p2"></i>Remboursé</dt><dd>${fmt(b.remb)}</dd></div></dl>`;
+function carteBilan(type, an, lien) {
+  const b = bilan(type, an), km = type === 'km';
+  return `<section class="card bilan"><h2 class="t">${km ? 'Frais km' : 'Notes de frais'} ${an}</h2><div class="gros"><span class="kpi">${fmt(b.total)}</span>${km ? `<span class="kpi k2">${fmtKm(b.km)}</span>` : ''}</div><p class="muted" style="font-size:13.5px">Total depuis le début de l’année</p>${repart(b)}${lien ? `<button type="button" class="lnk" data-act="aller" data-h="#/${km ? 'km' : 'notes'}">${km ? 'Voir mes mois' : 'Voir mes notes'}</button>` : ''}</section>`;
+}
 function accueil() {
-  const plein = d => d.type === 'km' ? joursDe(d.id).length : depDe(d.id).length;
   const corr = D.demandes.filter(d => d.statut === 'a_corriger'), br = D.demandes.filter(d => d.statut === 'brouillon' && plein(d));
-  const env = D.demandes.filter(d => !modifiable(d)).sort((a, b) => b.envoyee_le.localeCompare(a.envoyee_le));
-  const v = dernierVehicule(), an = moisMax().slice(0, 4), t = v && tauxAnnee(+an)?.[Math.min(7, Math.max(3, v.cv))];
-  const cumul = D.demandes.filter(d => d.type === 'km' && d.mois.startsWith(an) && (!v || d.vehicule_id === v.id) && ['envoyee', 'validee', 'remboursee'].includes(d.statut)).reduce((a, d) => a + +d.total_km, 0);
-  return `<h1 class="pagetitle">Bonjour${D.moi.prenom ? ' ' + esc(D.moi.prenom) : ''}</h1><div class="agrid"><div>
+  const env = D.demandes.filter(d => !modifiable(d)).sort((a, b) => b.envoyee_le.localeCompare(a.envoyee_le)), v = dernierVehicule(), an = +moisMax().slice(0, 4);
+  return `<h1 class="pagetitle">Bonjour${D.moi.prenom ? ' ' + esc(D.moi.prenom) : ''}</h1><div class="acts duob haut"><button class="btn pri" type="button" data-act="depense">${ic('cam')}Ajouter une dépense</button><button class="btn" type="button" data-act="aller" data-h="#/km/${moisMax()}">${ic('car')}Déclarer mes km</button></div><div class="duo">${carteBilan('ndf', an, 1)}${carteBilan('km', an, 1)}</div><div class="agrid"><div>
    ${corr.map(d => `<section class="card corr"><h2 class="t">${ic('alert')} À corriger</h2>${ligneD(d)}<p class="callout warn"><b>Commentaire :</b> ${esc(d.commentaire)}</p></section>`).join('')}
    <section class="card"><h2 class="t">Brouillons en cours</h2>${br.map(ligneD).join('') || '<p class="muted" style="margin-top:8px">Aucun brouillon pour l’instant.</p>'}</section>
-   <section class="card"><h2 class="t">Demandes envoyées</h2>${env.map(ligneD).join('') || '<p class="muted" style="margin-top:8px">Aucune demande envoyée pour l’instant.</p>'}</section></div>
-  <aside><section class="card creer"><h2 class="t">Ajouter</h2><div class="acts" style="flex-direction:column;margin-top:10px">
-    <button class="btn pri full" type="button" data-act="depense">${ic('cam')}Ajouter une dépense</button><button class="btn full" type="button" data-act="aller" data-h="#/mois/${moisMax()}">${ic('car')}Déclarer mes km</button></div></section>
-   <section class="card"><h2 class="t">Frais km ${an}</h2><div class="kpi" style="margin-top:8px">${fmtKm(cumul)}</div><div class="prog" aria-hidden="true"><i style="width:${Math.min(100, cumul / 50)}%"></i></div>
-    <p class="muted" style="font-size:13.5px">envoyés, sur ${fmtKm(5000)} au premier taux${t ? ` (${fmtT(t[0] * (v.electrique ? 1.2 : 1))}${NB}€/km)` : ''}</p></section>
-   <section class="card"><h2 class="t">Mon véhicule</h2>${v ? `<p style="margin-top:8px">${vehTxt(v)}</p><p class="muted" style="font-size:13.5px">${v.carte_grise ? 'Carte grise déposée' : 'Carte grise à ajouter'}</p><button class="btn full" style="margin-top:10px" type="button" data-act="vehicule">Modifier</button>`
+   <section class="card"><h2 class="t">Dernières demandes envoyées</h2>${env.slice(0, 5).map(ligneD).join('') || '<p class="muted" style="margin-top:8px">Aucune demande envoyée pour l’instant.</p>'}</section></div>
+  <aside><section class="card"><h2 class="t">Mon véhicule</h2>${v ? `<p style="margin-top:8px">${vehTxt(v)}</p><p class="muted" style="font-size:13.5px">${v.carte_grise ? 'Carte grise déposée' : 'Carte grise à ajouter'}</p><button class="btn full" style="margin-top:10px" type="button" data-act="vehicule">Modifier</button>`
     : `<p class="muted" style="margin:8px 0 10px">Nécessaire pour calculer vos frais km.</p><button class="btn full" type="button" data-act="vehicule">${ic('plus')}Ajouter mon véhicule</button>`}</section></aside></div>`;
 }
 const vehTxt = v => `<b>${esc(v.marque)}</b>, ${v.cv}${NB}CV${v.electrique ? ', électrique' : ''}`;
 
-/* ---------- salarié : le mois ---------- */
-function ecranMois() {
-  const m = S.mois, d = releve(m), lock = !modifiable(d), n = noteEnCours();
-  return `<div class="monthbar"><button type="button" class="btn nv" id="mP" data-act="aller" data-h="#/mois/${moisPlus(m, -1)}" aria-label="Mois précédent" ${m <= MOIS_MIN ? 'disabled' : ''}>${ic('left')}</button>
-    <h1>${mlabel(m)}</h1><button type="button" class="btn nv" id="mN" data-act="aller" data-h="#/mois/${moisPlus(m, 1)}" aria-label="Mois suivant" ${m >= moisMax() ? 'disabled' : ''}>${ic('right')}</button><span class="sp"></span>
-    <button type="button" class="btn act" data-act="ouvres" ${lock ? 'disabled' : ''}>${ic('cal')}Cocher les jours ouvrés</button><button type="button" class="btn pri act" data-act="depense">${ic('cam')}Ajouter une dépense</button></div>
+/* ---------- salarié : frais km, mois par mois ---------- */
+function ecranKm() {
+  const m = S.mois, d = releve(m), lock = !modifiable(d), an = +m.slice(0, 4);
+  return `<h1 class="pagetitle">Frais km</h1><div class="monthbar"><button type="button" class="btn nv" id="mP" data-act="aller" data-h="#/km/${moisPlus(m, -1)}" aria-label="Mois précédent" ${m <= MOIS_MIN ? 'disabled' : ''}>${ic('left')}</button>
+    <h2>${mlabel(m)}</h2><button type="button" class="btn nv" id="mN" data-act="aller" data-h="#/km/${moisPlus(m, 1)}" aria-label="Mois suivant" ${m >= moisMax() ? 'disabled' : ''}>${ic('right')}</button><span class="sp"></span>
+    <button type="button" class="btn act" data-act="ouvres" ${lock ? 'disabled' : ''}>${ic('cal')}Cocher les jours ouvrés</button></div>
    ${d?.statut === 'a_corriger' ? `<div class="callout warn" style="margin-bottom:14px"><b>Frais km à corriger.</b> ${esc(d.commentaire)}</div>` : ''}
-   <div class="mgrid"><section class="card calcard">${calendrier(m, d, lock)}</section><div class="strip">${carteKm(m, d, lock)}${carteNote(n)}</div><div class="kmw">${feuilleKm(m, d, lock)}</div>
-   <div id="depWrap">${feuilleNote(n)}${depensesEnvoyees(m)}</div></div>`;
+   <div class="mgrid"><section class="card calcard">${calendrier(m, d, lock)}</section><div class="kmw">${carteKm(m, d, lock)}${feuilleKm(m, d, lock)}</div><div class="histw">${historiqueKm(an)}</div></div>`;
+}
+function historiqueKm(an) {
+  const ms = []; for (let m = `${an}-01` < MOIS_MIN ? MOIS_MIN : `${an}-01`; m <= moisMax() && m.startsWith(an); m = moisPlus(m, 1)) ms.unshift(m);
+  const b = bilan('km', an);
+  return `<section class="card sheetcard"><div class="sech"><h2>Mois déclarés en ${an}</h2><span class="sp"></span><span class="num"><b>${fmt(b.total)}</b> <span class="muted">pour ${fmtKm(b.km)}</span></span></div><div class="sheetbody">${repart(b)}
+   ${ms.map(m => { const d = releve(m), n = d ? joursDe(d.id).length : 0, c = n && calculKm(d), ref = D.demandes.filter(x => x.type === 'km' && x.statut === 'refusee' && x.mois.startsWith(m)), ici = m === S.mois;
+    return `<div class="rowcard ${ici ? 'ici' : ''}"><div class="main"><b class="maj">${mlabel(m)}</b><div class="muted">${n ? `${pl(n, 'jour')}, ${fmtKm(c.km)}` : 'Aucun trajet déclaré'}</div></div>${n ? `<div class="num"><b>${fmt(c.total)}</b></div>${chip(d.statut)}` : ''}${ici && (!n || modifiable(d)) ? '<span class="tag">affiché</span>' : `<button type="button" class="btn" data-act="${n && !modifiable(d) ? 'ouvrir' : 'aller'}" data-id="${d?.id || ''}" data-h="#/km/${m}" aria-label="${n ? 'Voir' : 'Déclarer'} ${mlabel(m)}">${n ? (modifiable(d) ? 'Continuer' : 'Voir') : 'Déclarer'}</button>`}</div>${ref.map(x => `<div class="rowcard"><div class="main muted">${mlabel(m)}, relevé refusé</div><div class="num">${fmt(x.total)}</div>${chip('refusee')}<button type="button" class="btn" data-act="ouvrir" data-id="${x.id}">Voir</button></div>`).join('')}`; }).join('')}</div></section>`;
+}
+
+/* ---------- salarié : notes de frais ---------- */
+function ecranNotes() {
+  const n = noteEnCours(), l = n ? depDe(n.id) : [], mq = n ? manques(n).length : 0, ans = anneesDe('ndf'), an = ans.includes(S.anNotes) ? S.anNotes : ans[0];
+  const h = D.demandes.filter(d => d.type === 'ndf' && d.statut !== 'brouillon' && anneeD(d) === an).sort((a, b) => b.envoyee_le.localeCompare(a.envoyee_le));
+  return `<h1 class="pagetitle">Notes de frais</h1><div class="ngrid"><div>
+   <section class="card sheetcard"><div class="sech"><h2>Note en cours</h2>${l.length ? chip('brouillon') : ''}<span class="sp"></span>${l.length ? `<span class="kpi" style="font-size:24px">${fmt(somme(l, e => e.montant))}</span>` : ''}</div><div class="sheetbody">
+    ${l.length ? tableDep(n) + (mq ? `<p class="callout warn" style="margin-top:12px">${pl(mq, 'point')} à compléter avant l’envoi.</p>` : '') : '<div class="callout info">Aucune dépense en attente. Ajoutez-en une, ou plusieurs, puis envoyez la note quand vous le souhaitez.</div>'}
+    <div class="acts duob"><button type="button" class="btn ${l.length ? '' : 'pri'}" data-act="depense">${ic('cam')}Ajouter une dépense</button>${l.length ? `<button type="button" class="btn pri" data-act="envoi" data-id="${n.id}">${ic('send')}Envoyer la note</button>` : ''}</div>
+    <p class="hint">Les dépenses s’accumulent ici, tous mois confondus, jusqu’à l’envoi. Ajoutez-y péages et parking ; le carburant est déjà compris dans les frais km.</p></div></section>
+   <section class="card sheetcard" style="margin-top:16px"><div class="sech"><h2>Historique ${an}</h2><span class="sp"></span>${ans.length > 1 ? `<select class="inp" style="width:auto" id="anN" data-ch="anNotes" aria-label="Année">${ans.map(a => `<option ${a === an ? 'selected' : ''}>${a}</option>`).join('')}</select>` : ''}</div><div class="sheetbody">${h.map(ligneD).join('') || '<p class="muted">Aucune note envoyée pour l’instant.</p>'}</div></section></div>
+   <aside>${carteBilan('ndf', an)}</aside></div>`;
 }
 function calendrier(m, d, lock) {
   const [y, mm] = m.split('-').map(Number), lead = (pd(m + '-01').getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, mm, 0)).getUTCDate(), auj = aujourdhui();
   const km = new Map((d ? joursDe(d.id) : []).map(j => [j.jour, j]));
   let h = `<div class="cal" role="group" aria-label="Jours de trajet de ${mlabel(m)}">` + 'LMMJVSD'.split('').map(x => `<div class="wd" aria-hidden="true">${x}</div>`).join('') + '<div></div>'.repeat(lead);
   for (let i = 1; i <= dim; i++) {
-    const date = iso(y, mm, i), j = km.get(date), f = ferie(date), dow = (lead + i - 1) % 7, ex = D.depenses.filter(e => e.jour === date), fut = date > auj;
+    const date = iso(y, mm, i), j = km.get(date), f = ferie(date), dow = (lead + i - 1) % 7, fut = date > auj;
     h += `<button type="button" id="j-${date}" class="day${dow > 4 ? ' we' : ''}${f ? ' hl' : ''}${fut ? ' fut' : ''}${date === auj ? ' today' : ''}${j ? ' km' : ''}${S.jour === date ? ' sel' : ''}" data-act="jour" data-d="${date}" aria-pressed="${!!j}" ${fut ? 'disabled' : ''}
-      aria-label="${dlong(date)}${f ? ', ' + f : ''}${j ? `, trajet de ${fmtN(j.km)} km` : ''}${ex.length ? `, ${pl(ex.length, 'dépense')}` : ''}"><span class="dn">${i}</span>${f ? '<span class="hol">Férié</span>' : ''}
-      ${j ? `<span class="kmk">${ic('check')}<em>${fmtKm(j.km)}</em></span>` : ''}${ex.length ? `<span class="exchip">${fmt(somme(ex, e => e.montant))}</span><span class="exdot"></span>` : ''}</button>`;
+      aria-label="${dlong(date)}${f ? ', ' + f : ''}${j ? `, trajet de ${fmtN(j.km)} km` : ''}"><span class="dn">${i}</span>${f ? '<span class="hol">Férié</span>' : ''}
+      ${j ? `<span class="kmk">${ic('check')}<em>${fmtKm(j.km)}</em></span>` : ''}</button>`;
   }
   h += '</div>';
   if (S.jour && S.jour.startsWith(m)) {
     const j = km.get(S.jour);
-    h += `<div class="jsel"><b>${dlong(S.jour).replace(/ \d{4}$/, '')}</b><span class="muted">${j ? `${esc(j.motif)}, ${fmtKm(j.km)}` : 'Pas de trajet'}</span><div class="acts">${lock ? '' : `<button type="button" class="btn" data-act="autreTrajet" data-d="${S.jour}">${ic('car')}${j ? 'Changer de trajet' : 'Choisir un trajet'}</button>`}<button type="button" class="btn" data-act="depense" data-d="${S.jour}">${ic('plus')}Dépense ce jour</button></div></div>`;
+    h += `<div class="jsel"><b>${dlong(S.jour).replace(/ \d{4}$/, '')}</b><span class="muted">${j ? `${esc(j.motif)}, ${fmtKm(j.km)}` : 'Pas de trajet'}</span><div class="acts">${lock ? '' : `<button type="button" class="btn" data-act="autreTrajet" data-d="${S.jour}">${ic('car')}${j ? 'Changer de trajet' : 'Choisir un trajet'}</button>`}</div></div>`;
   } else h += `<p class="hint" style="padding:0 4px">${lock ? 'Frais km envoyés : les jours sont verrouillés.' : 'Touchez un jour pour cocher ou décocher votre trajet.'}</p>`;
-  return h + '<div class="legend"><span><i style="background:var(--tint);border:1px solid #C9C6F7"></i>Trajet</span><span><i style="background:#D98200;border-radius:50%;width:9px;height:9px"></i>Dépense</span><span><i style="background:#E4E4EE"></i>Férié</span></div>';
+  return h + '<div class="legend"><span><i style="background:var(--tint);border:1px solid #C9C6F7"></i>Trajet</span><span><i style="background:#E4E4EE"></i>Férié</span></div>';
 }
 function carteKm(m, d, lock) {
   const c = calculKm(d), n = c.lignes.length;
   return `<div class="send ${d?.statut === 'a_corriger' ? 'corr' : ''}"><div class="t">Frais km, ${mlabel(m)}</div><div class="amt">${fmt(c.total)}</div><div class="sub">${n ? `${pl(n, 'jour')}, ${fmtKm(c.km)} ${chip(d.statut)}` : 'Aucun jour coché.'}</div>
    <div class="go">${lock ? `<button class="btn" type="button" data-act="ouvrir" data-id="${d.id}">${ic('eye')}Voir la demande</button>` : `<button class="btn pri" type="button" data-act="envoi" data-id="${d?.id || ''}" ${n ? '' : 'disabled'}>${ic('send')}${d?.statut === 'a_corriger' ? 'Renvoyer' : 'Envoyer'} les frais km</button>`}</div></div>`;
-}
-function carteNote(n) {
-  const l = n ? depDe(n.id) : [], m = n ? manques(n).length : 0;
-  return `<div class="send"><div class="t">Note de frais en cours</div><div class="amt">${fmt(somme(l, e => e.montant))}</div><div class="sub">${l.length ? pl(l.length, 'dépense') : 'Aucune dépense en attente.'} ${m ? `<span class="tag w">${pl(m, 'point')} à compléter</span>` : ''}</div>
-   <div class="go"><button class="btn pri" type="button" data-act="envoi" data-id="${n?.id || ''}" ${l.length ? '' : 'disabled'}>${ic('send')}Envoyer la note de frais</button></div></div>`;
 }
 function feuilleKm(m, d, lock) {
   const c = calculKm(d), v = c.v, g = new Map();
@@ -807,31 +838,21 @@ function feuilleKm(m, d, lock) {
     ${t ? `<p class="hint">Barème ${m.slice(0, 4)}, ${fmtKm(c.avant)} déjà déclarés cette année avec ce véhicule. Le taux baisse après ${fmtKm(5000)} puis ${fmtKm(20000)} par an ; le calcul en tient compte.</p>` : '<p class="callout warn" style="margin-top:10px">Ajoutez votre véhicule pour calculer le montant.</p>'}`
     : '<div class="callout info">Aucun jour coché. Touchez les jours du calendrier, ou « Cocher les jours ouvrés ».</div>'}</div></section>`;
 }
-const preuve = (e, lock) => e.justificatif ? `<button type="button" class="lnk preuve" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(e.description || e.categorie)}" title="${esc(e.justificatif_nom)}">${ic('eye')}<span>${esc(e.justificatif_nom || 'Voir')}</span></button>`
+const preuve = (e, lock) => e.justificatif ? `<button type="button" class="lnk preuve" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(libE(e))}" title="${esc(e.justificatif_nom)}">${ic('eye')}<span>${esc(e.justificatif_nom || 'Voir')}</span></button>`
   : `<span class="tag b">Manquant</span>${lock ? '' : ` <button type="button" class="lnk" data-act="editDep" data-id="${e.id}">Ajouter</button>`}`;
 function tableDep(d, lock) {
   const l = depDe(d.id), auj = aujourdhui();
   const row = e => lock ? `<tr><td style="padding:10px 6px">${dfr(e.jour)}</td><td>${e.categorie}</td><td>${esc(e.description)}</td><td>${esc(e.client) || '—'}</td><td class="num">${fmt(e.montant)}</td><td>${preuve(e, 1)}</td><td></td></tr>`
     : `<tr class="${!e.justificatif ? 'hit' : ''}"><td><input type="date" id="d-${e.id}-jour" data-ch="dep" data-id="${e.id}" data-k="jour" value="${e.jour}" max="${auj}" aria-label="Date"></td>
      <td><select id="d-${e.id}-categorie" data-ch="dep" data-id="${e.id}" data-k="categorie" aria-label="Catégorie">${CATS.map(c => `<option ${c === e.categorie ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
-     <td><input id="d-${e.id}-description" data-ch="dep" data-id="${e.id}" data-k="description" value="${esc(e.description)}" maxlength="290" aria-label="Description" placeholder="À préciser"></td>
-     <td><input id="d-${e.id}-client" data-ch="dep" data-id="${e.id}" data-k="client" value="${esc(e.client)}" maxlength="110" aria-label="Client" placeholder="${e.categorie === 'Repas' ? 'Obligatoire' : '—'}"></td>
+     <td><input id="d-${e.id}-description" data-ch="dep" data-id="${e.id}" data-k="description" value="${esc(e.description)}" maxlength="290" aria-label="Note" placeholder="Facultatif"></td>
+     <td><input id="d-${e.id}-client" data-ch="dep" data-id="${e.id}" data-k="client" value="${esc(e.client)}" maxlength="110" aria-label="Client" placeholder="${e.categorie === REPAS ? 'Obligatoire' : '—'}"></td>
      <td><input class="amt" inputmode="decimal" id="d-${e.id}-montant" data-ch="dep" data-id="${e.id}" data-k="montant" value="${(+e.montant).toFixed(2).replace('.', ',')}" aria-label="Montant TTC en euros"></td>
-     <td>${preuve(e)}</td><td><button type="button" class="ibtn" data-act="supDep" data-id="${e.id}" aria-label="Supprimer : ${esc(e.description || e.categorie)}">${ic('trash')}</button></td></tr>`;
-  return `<table class="sheet only-d"><thead><tr><th style="width:140px">Date</th><th style="width:126px">Catégorie</th><th>Description</th><th style="width:130px">Client</th><th class="num" style="width:100px">Montant TTC</th><th style="width:190px">Justificatif</th><th style="width:44px"><span class="sr">Supprimer</span></th></tr></thead><tbody>${l.map(row).join('')}</tbody>
+     <td>${preuve(e)}</td><td><button type="button" class="ibtn" data-act="supDep" data-id="${e.id}" aria-label="Supprimer : ${esc(libE(e))}">${ic('trash')}</button></td></tr>`;
+  return `<table class="sheet only-d"><thead><tr><th style="width:140px">Date</th><th style="width:126px">Catégorie</th><th>Note</th><th style="width:130px">Client</th><th class="num" style="width:100px">Montant TTC</th><th style="width:190px">Justificatif</th><th style="width:44px"><span class="sr">Supprimer</span></th></tr></thead><tbody>${l.map(row).join('')}</tbody>
    <tfoot><tr><td colspan="4">Total</td><td class="num">${fmt(somme(l, e => e.montant))}</td><td colspan="2"></td></tr></tfoot></table>
-  <div class="cards only-m">${l.map(e => `<button type="button" class="mcard" data-act="${lock ? 'voirFichier' : 'editDep'}" data-id="${e.id}" data-p="${esc(e.justificatif)}" data-t="${esc(e.description || e.categorie)}"><span class="l1"><span>${dcourt(e.jour)}, ${e.categorie}</span><span>${fmt(e.montant)}</span></span><span class="l2">${esc(e.description) || 'À préciser'}</span>
+  <div class="cards only-m">${l.map(e => `<button type="button" class="mcard" data-act="${lock ? 'voirFichier' : 'editDep'}" data-id="${e.id}" data-p="${esc(e.justificatif)}" data-t="${esc(libE(e))}"><span class="l1"><span>${dcourt(e.jour)}, ${e.categorie}</span><span>${fmt(e.montant)}</span></span><span class="l2">${esc(e.description)}</span>
    <span class="l3">${e.client ? `<span class="tag">${esc(e.client)}</span>` : ''}${e.justificatif ? '<span class="tag">Justificatif joint</span>' : '<span class="tag b">Justificatif manquant</span>'}</span></button>`).join('')}<div class="mcard tot"><div class="l1"><span>Total</span><span>${fmt(somme(l, e => e.montant))}</span></div></div></div>`;
-}
-function feuilleNote(n) {
-  const vide = !n || !depDe(n.id).length;
-  return `<section class="card sheetcard"><div class="sech"><h2>Note de frais en cours</h2>${vide ? '' : chip('brouillon')}<span class="sp"></span><button type="button" class="btn" data-act="depense">${ic('plus')}Ajouter une dépense</button></div><div class="sheetbody">
-   <p class="hint" style="margin:0 0 10px">Les dépenses s’accumulent ici, tous mois confondus, jusqu’à ce que vous envoyiez la note. Péages et parking sont à saisir ici ; le carburant est déjà compris dans les frais km.</p>
-   ${vide ? '<div class="callout info">Aucune dépense en attente.</div>' : tableDep(n)}</div></section>`;
-}
-function depensesEnvoyees(m) {
-  const l = D.depenses.filter(e => e.jour.startsWith(m) && !modifiable(dem(e.demande_id)));
-  return l.length ? `<section class="card sheetcard" style="margin-top:16px"><div class="sech"><h2>Dépenses de ${mlabel(m)} déjà envoyées</h2></div><div class="sheetbody">${l.map(e => `<div class="rowcard"><div class="main"><b>${dcourt(e.jour)}, ${esc(e.description)}</b></div><div class="num">${fmt(e.montant)}</div>${chip(dem(e.demande_id).statut)}<button type="button" class="btn" data-act="ouvrir" data-id="${e.demande_id}">Voir</button></div>`).join('')}</div></section>` : '';
 }
 
 /* ---------- salarié : une demande ---------- */
@@ -849,8 +870,8 @@ function versementDe(d) {
 function detailLignes(d) {
   if (d.type === 'ndf') {
     const l = depDe(d.id);
-    return `<table class="recap"><thead><tr><th>Date</th><th>Dépense</th><th class="num">Montant</th></tr></thead><tbody>${l.map(e => `<tr><td>${dcourt(e.jour)}</td><td>${e.categorie}, ${esc(e.description)}${e.client ? ` (${esc(e.client)})` : ''}</td><td class="num">${fmt(e.montant)}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Total TTC</td><td class="num">${fmt(totalD(d))}</td></tr></tbody></table>
-     <div class="subh">Justificatifs</div><div class="thumbs">${l.map(e => e.justificatif ? `<button type="button" class="thumb" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(e.description)}" data-img="${esc(e.justificatif)}" aria-label="Justificatif : ${esc(e.description)}, ${fmt(e.montant)}">${estPdf(e.justificatif) ? ic('file') : ''}<span>${dcourt(e.jour)}</span></button>` : '<span class="tag b">Manquant</span>').join('')}</div>`;
+    return `<table class="recap"><thead><tr><th>Date</th><th>Dépense</th><th class="num">Montant</th></tr></thead><tbody>${l.map(e => `<tr><td>${dcourt(e.jour)}</td><td>${e.categorie}${e.description ? ', ' + esc(e.description) : ''}${e.client ? ` (${esc(e.client)})` : ''}</td><td class="num">${fmt(e.montant)}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Total TTC</td><td class="num">${fmt(totalD(d))}</td></tr></tbody></table>
+     <div class="subh">Justificatifs</div><div class="thumbs">${l.map(e => e.justificatif ? `<button type="button" class="thumb" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(libE(e))}" data-img="${esc(e.justificatif)}" aria-label="Justificatif : ${esc(libE(e))}, ${fmt(e.montant)}">${estPdf(e.justificatif) ? ic('file') : ''}<span>${dcourt(e.jour)}</span></button>` : '<span class="tag b">Manquant</span>').join('')}</div>`;
   }
   const c = calculKm(d), v = c.v, ec = [...new Map(c.lignes.filter(ecartJ).map(j => [j.depart + j.arrivee + j.km, j])).values()];
   return `${ec.map(j => `<div class="callout warn" style="margin-bottom:12px"><b>${j.km_propose == null ? 'Distance saisie à la main.' : 'Distance modifiée.'}</b> ${esc(j.motif)} : ${fmtKm(j.km)}${j.km_propose == null ? '' : ` au lieu de ${fmtKm(j.km_propose)} calculés`}. ${j.ecart ? 'Motif : ' + esc(j.ecart) : ''}</div>`).join('')}
@@ -897,18 +918,17 @@ const PAN = {
     const f = p.f, occ = p.occupe ? 'disabled' : '';
     const vign = p.fichier?.path || p.depot ? `<p class="hint">${p.depot ? 'Envoi du justificatif…' : ic('check') + ' Justificatif joint'}</p>` : '<p class="callout warn" style="margin-top:10px">Sans justificatif : la dépense reste en brouillon jusqu’à ce que vous l’ajoutiez.</p>';
     const montant = champ('montant', 'Montant TTC, en euros', f.montant, 'inputmode="decimal" autocomplete="off" placeholder="48,50" data-focus') + champ('jour', 'Date de la dépense', f.jour, `type="date" max="${aujourdhui()}"`);
-    const cat = `<div class="cats" role="group" aria-label="Catégorie">${CATS.map(c => `<button type="button" class="opt" id="c-${ascii(c)}" data-act="cat" data-c="${c}" aria-pressed="${f.categorie === c}">${c}</button>`).join('')}</div>${f.categorie === 'Repas' ? champ('client', 'Nom du client (obligatoire pour un repas)', f.client, 'maxlength="110"') : ''}`;
-    const desc = champ('description', 'Description', f.description, 'maxlength="290" placeholder="Ex. : déjeuner avec le client" data-focus');
-    if (p.etape === 5) return ['Dépense ajoutée', `<p class="callout info">${esc(f.description)}, <b>${fmt(nombre(f.montant))}</b> est dans votre note de frais.</p><p style="margin-top:12px">Total en attente : <b>${fmt(totalD(dem(p.demande)))}</b>. Envoyez la note quand vous le souhaitez.</p>`,
-      `<button type="button" class="btn" data-act="fermer">Terminé</button><button type="button" class="btn pri" data-act="depense" data-dem="${p.demande}">Ajouter une autre</button>`];
-    if (p.id) return ['Modifier la dépense', `<p class="f" style="margin-top:8px">Justificatif</p>${zoneFichier(p)}${montant.replace('data-focus', '')}<p class="f">Catégorie</p>${cat}${desc.replace('data-focus', '')}`,
+    const cat = `<div class="cats" role="group" aria-label="Catégorie">${CATS.map(c => `<button type="button" class="opt" id="c-${ascii(c)}" data-act="cat" data-c="${c}" aria-pressed="${f.categorie === c}">${c}</button>`).join('')}</div>${AVEC_CLIENT.includes(f.categorie) || (p.id && f.client) ? champ('client', f.categorie === REPAS ? 'Nom du client (obligatoire pour un repas)' : 'Nom du client (facultatif)', f.client, 'maxlength="110"') : ''}`;
+    const desc = champ('description', 'Note (facultative)', f.description, 'maxlength="290" placeholder="Ex. : déjeuner de lancement"');
+    if (p.etape === 4) { const d = dem(p.demande), n = depDe(d.id).length, t = d.type === 'ndf' && d.statut === 'a_corriger' ? 'Renvoyer' : 'Envoyer'; return ['Dépense ajoutée', `<p class="callout info">${ic('check')} ${esc(f.description.trim() || f.categorie)}, <b>${fmt(nombre(f.montant))}</b></p><p class="muted" style="margin-top:16px">Votre note de frais contient maintenant</p><div class="kpi">${fmt(totalD(d))}</div><p class="muted">${pl(n, 'dépense')}. Vous pouvez en ajouter d’autres, l’envoyer maintenant, ou y revenir plus tard.</p>`,
+      `<button type="button" class="btn full" data-act="depense" data-dem="${d.id}" data-focus>${ic('plus')}Ajouter une autre dépense</button><button type="button" class="btn pri full" data-act="envoiDirect" data-id="${d.id}">${ic('send')}${t} la note (${fmt(totalD(d))})</button><button type="button" class="btn full" data-act="finir">Garder en brouillon</button>`]; }
+    if (p.id) return ['Modifier la dépense', `<p class="f" style="margin-top:8px">Justificatif</p>${zoneFichier(p)}${montant.replace('data-focus', '')}<p class="f">Catégorie</p>${cat}${desc}`,
       `<button type="button" class="btn dng" data-act="supDep" data-id="${p.id}">Supprimer</button><button type="button" class="btn pri" data-act="depOk" ${occ}>Enregistrer</button>`];
     const ret = '<button type="button" class="btn" data-act="depRet">Retour</button>';
-    if (p.etape === 1) return ['Ajouter une dépense', etapes(1, 4) + '<h3>Photographiez le justificatif</h3><p class="muted">Ticket de caisse ou facture : tout doit être lisible, avec le total.</p>' + zoneFichier(p),
+    if (p.etape === 1) return ['Ajouter une dépense', etapes(1, 3) + '<h3>Photographiez le justificatif</h3><p class="muted">Ticket de caisse ou facture : tout doit être lisible, avec le total.</p>' + zoneFichier(p),
       p.fichier ? '<button type="button" class="btn pri" data-act="depSuite">Continuer</button>' : '<button type="button" class="lnk" data-act="depSuite">Je l’ajouterai plus tard</button>'];
-    if (p.etape === 2) return ['Ajouter une dépense', etapes(2, 4) + '<h3>Quel est le montant ?</h3>' + vign + montant, ret + '<button type="button" class="btn pri" data-act="depSuite">Continuer</button>'];
-    if (p.etape === 3) return ['Ajouter une dépense', etapes(3, 4) + '<h3>De quelle sorte de dépense s’agit-il ?</h3>' + cat, ret + '<button type="button" class="btn pri" data-act="depSuite">Continuer</button>'];
-    return ['Ajouter une dépense', etapes(4, 4) + '<h3>Une précision ?</h3>' + desc + `<p class="hint">${fmt(nombre(f.montant))}, ${f.categorie}, le ${dfr(f.jour)}</p>`, ret + `<button type="button" class="btn pri" data-act="depOk" ${occ}>${p.occupe ? 'Enregistrement…' : 'Ajouter à la note'}</button>`];
+    if (p.etape === 2) return ['Ajouter une dépense', etapes(2, 3) + '<h3>Quel est le montant ?</h3>' + vign + montant, ret + '<button type="button" class="btn pri" data-act="depSuite">Continuer</button>'];
+    return ['Ajouter une dépense', etapes(3, 3) + '<h3>De quelle sorte de dépense s’agit-il ?</h3>' + cat + desc + `<p class="hint">${fmt(nombre(f.montant))}, le ${dfr(f.jour)}</p>`, ret + `<button type="button" class="btn pri" data-act="depOk" ${occ}>${p.occupe ? 'Enregistrement…' : 'Ajouter à la note'}</button>`];
   },
   trajet(p) {
     const f = p.f, prop = p.propose;
@@ -934,7 +954,7 @@ const PAN = {
     const d = dem(p.id), m = manques(d), c = d.type === 'km' ? calculKm(d) : null;
     if (m.length) return ['Envoi impossible pour le moment', `<p>Il reste ${pl(m.length, 'point')} à compléter :</p>${m.map(x => `<div class="rowcard"><div class="main">${esc(x.msg)}</div><button type="button" class="btn" data-act="${x.act || 'editDep'}" data-id="${x.dep || ''}">Compléter</button></div>`).join('')}`, '<button type="button" class="btn" data-act="fermer">Fermer</button>'];
     return ['Vérifiez, puis envoyez', `<div class="kpi">${fmt(totalD(d))}</div><p class="muted">${titre(d)}, ${c ? `${pl(c.lignes.length, 'jour')}, ${fmtKm(c.km)}` : pl(depDe(d.id).length, 'dépense')}</p>
-      ${c ? `<p style="margin-top:10px">${vehTxt(c.v)}</p>` : `<table class="recap"><tbody>${depDe(d.id).map(e => `<tr><td>${dcourt(e.jour)}</td><td>${esc(e.description)}</td><td class="num">${fmt(e.montant)}</td></tr>`).join('')}</tbody></table>`}
+      ${c ? `<p style="margin-top:10px">${vehTxt(c.v)}</p>` : `<table class="recap"><tbody>${depDe(d.id).map(e => `<tr><td>${dcourt(e.jour)}</td><td>${esc(libE(e))}</td><td class="num">${fmt(e.montant)}</td></tr>`).join('')}</tbody></table>`}
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="cert" data-ch="cert" ${p.cert ? 'checked' : ''}> <span>Je certifie l’exactitude de cette demande${c ? ' et la copie de carte grise jointe' : ' et des justificatifs joints'}.</span></label><p class="hint">Après l’envoi, la demande est verrouillée. Conservez vos originaux papier.</p>`,
       `<button type="button" class="btn" data-act="fermer">Annuler</button><button type="button" class="btn pri" id="bEnv" data-act="envoyer" ${p.cert && !p.occupe ? '' : 'disabled'}>${p.occupe ? 'Envoi…' : 'Envoyer la demande'}</button>`];
   },
@@ -1058,7 +1078,7 @@ async function fairePdf(d, cache = new Map()) {
     if (l.v.carte_grise) notes.push('La copie de la carte grise du véhicule est jointe.');
     for (const n of notes) for (const t of couper(n, W - 2 * M, 8.5)) { if (y < M + 14) page(); ecris(t, M, y, { s: 8.5, c: gris }); y -= 12; }
   } else {
-    y -= 5; const cols = [{ t: 'Date', w: 58 }, { t: 'Catégorie', w: 76 }, { t: 'Description', w: 208 }, { t: 'Client', w: 106.28 }, { t: 'Montant TTC', w: 75, n: 1 }];
+    y -= 5; const cols = [{ t: 'Date', w: 58 }, { t: 'Catégorie', w: 92 }, { t: 'Note', w: 192 }, { t: 'Client', w: 106.28 }, { t: 'Montant TTC', w: 75, n: 1 }];
     ligne(cols, cols.map(c => c.t), { b: 1, tete: 1 });
     for (const e of depDe(d.id)) ligne(cols, [dfr(e.jour), e.categorie, e.description, e.client, fmt(e.montant)]);
     ligne(cols, ['TOTAL', '', '', '', fmt(totalD(d))], { b: 1 });
@@ -1066,7 +1086,7 @@ async function fairePdf(d, cache = new Map()) {
   if (d.certifie_par) { const t = new Date(d.envoyee_le); y -= 18; if (y < M + 20) page();
     ecris(`Certifié exact par ${d.certifie_par} le ${dfr(jourParis(d.envoyee_le))} à ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(t)}.`, M, y, { b: 1 }); }
   // pièces jointes, à la suite
-  const pieces = l ? (l.v.carte_grise ? [[l.v.carte_grise, 'Carte grise']] : []) : depDe(d.id).filter(e => e.justificatif).map(e => [e.justificatif, `Justificatif : ${dfr(e.jour)}, ${e.description}, ${fmt(e.montant)}`]);
+  const pieces = l ? (l.v.carte_grise ? [[l.v.carte_grise, 'Carte grise']] : []) : depDe(d.id).filter(e => e.justificatif).map(e => [e.justificatif, `Justificatif : ${dfr(e.jour)}, ${libE(e)}, ${fmt(e.montant)}`]);
   for (const [p, t] of pieces) {
     const oct = await lireF(p);
     if (estPdf(p)) {
@@ -1103,7 +1123,7 @@ async function archive(ds) {                               // PDF de chaque dema
     const pre = `justificatifs/${ascii(membre(d.membre).nom || nomM(membre(d.membre)))}_`;
     const cg = d.type === 'km' && calculKm(d).v?.carte_grise;
     if (cg) add(`${pre}carte-grise_${d.mois.slice(0, 7)}`, estPdf(cg) ? '.pdf' : '.jpg', cache.get(cg));
-    if (d.type === 'ndf') for (const e of depDe(d.id)) if (e.justificatif) add(`${pre}${e.jour}_${ascii(e.categorie)}_${ascii(e.description).slice(0, 40)}_${(+e.montant).toFixed(2).replace('.', '-')}`, estPdf(e.justificatif) ? '.pdf' : '.jpg', cache.get(e.justificatif));
+    if (d.type === 'ndf') for (const e of depDe(d.id)) if (e.justificatif) add(`${pre}${e.jour}_${ascii(e.categorie)}_${e.description ? ascii(e.description).slice(0, 40) + '_' : ''}${(+e.montant).toFixed(2).replace('.', '-')}`, estPdf(e.justificatif) ? '.pdf' : '.jpg', cache.get(e.justificatif));
   }
   return zip(out);
 }
@@ -1181,7 +1201,7 @@ const ACT = {
   aller: el => go(el.dataset.h), recharger, fermer: () => fermer(), fond: (el, ev) => { if (ev.target === el && !['depense', 'trajet', 'vehicule'].includes(S.p?.t)) fermer(); },
   quitter: () => { logout(); L.etape = 1; L.msg = ''; route(); },
   autreMail: () => { L.etape = 1; L.msg = ''; peindre(); }, renvoyerCode: demanderCode,
-  ouvrir(el) { const d = dem(el.dataset.id); go(d.type === 'ndf' && d.statut === 'brouillon' ? `#/mois/${moisMax()}` : `#/demande/${d.id}`); },
+  ouvrir(el) { const d = dem(el.dataset.id); go(d.type === 'ndf' && d.statut === 'brouillon' ? '#/notes' : `#/demande/${d.id}`); },
   // jours de trajet
   jour(el) {
     const date = el.dataset.d, d = releve(S.mois); S.jour = date;
@@ -1237,30 +1257,31 @@ const ACT = {
   },
   // dépenses
   depense: el => { fermer(true); ouvrirDepense(el); }, editDep: el => { fermer(true); ouvrirDepense(el); },
-  cat(el) { lire(); S.p.f.categorie = el.dataset.c; S.p.err = ''; panneau(); (el.dataset.c === 'Repas' ? $('#f-client') : document.getElementById(el.id))?.focus(); },
+  cat(el) { lire(); S.p.f.categorie = el.dataset.c; S.p.err = ''; panneau(); (el.dataset.c === REPAS ? $('#f-client') : document.getElementById(el.id))?.focus(); },
   depRet() { lire(); S.p.err = ''; S.p.etape--; panneau(true); },
   depSuite() { const p = S.p, f = lire() || p.f, e = verifDep(f, p.etape); if (e) return erreur(e); p.err = ''; p.etape++; panneau(true); },
   async depOk() {
-    const p = S.p, f = lire(), e = verifDep(f, 2) || verifDep(f, 3) || (f.description.trim() ? '' : 'Ajoutez une courte description.'); if (e) return erreur(e);
+    const p = S.p, f = lire(), e = verifDep(f, 2) || verifDep(f, 3); if (e) return erreur(e);
     p.occupe = true; p.err = ''; panneau();
     try {
       if (p.attente) await p.attente; if (S.p !== p) return; if (p.depotErr && !p.fichier) { p.etape = p.id ? p.etape : 1; return erreur(p.depotErr); }
-      const l = { jour: f.jour, categorie: f.categorie, description: f.description.trim(), client: f.categorie === 'Repas' || p.id ? f.client.trim() : '', montant: Math.round(nombre(f.montant) * 100) / 100, justificatif: p.fichier?.path || null, justificatif_nom: p.fichier?.nom || null };
+      const l = { jour: f.jour, categorie: f.categorie, description: f.description.trim(), client: AVEC_CLIENT.includes(f.categorie) || p.id ? (f.client || '').trim() : '', montant: Math.round(nombre(f.montant) * 100) / 100, justificatif: p.fichier?.path || null, justificatif_nom: p.fichier?.nom || null };
       if (p.id) {
         const x = D.depenses.find(y => y.id === p.id), vieux = x.justificatif; Object.assign(x, await q(sb.from('frais_depenses').update(l).eq('id', p.id).select().single()));
         p.jeter = p.jeter.filter(y => y !== l.justificatif); if (vieux && vieux !== l.justificatif) p.jeter.push(vieux); fermer(); toast('Dépense enregistrée.');
       } else {
         const d = p.demande ? dem(p.demande) : await garantirNote(); p.demande = d.id;
-        D.depenses.push(await q(sb.from('frais_depenses').insert({ demande_id: d.id, ...l }).select().single())); p.jeter = p.jeter.filter(y => y !== l.justificatif); p.etape = 5; p.occupe = false; panneau(true);
+        D.depenses.push(await q(sb.from('frais_depenses').insert({ demande_id: d.id, ...l }).select().single())); p.jeter = p.jeter.filter(y => y !== l.justificatif); p.etape = 4; p.occupe = false; panneau(true);
       }
     } catch (x) { erreur(dbErr(x)); }
   },
   supDep(el) {
     const e = D.depenses.find(x => x.id === el.dataset.id); fermer(true);
-    ouvrir({ t: 'confirmer', titre: 'Supprimer cette dépense ?', texte: `${e.description || e.categorie}, ${fmt(e.montant)}. Le justificatif sera supprimé aussi.`, ok: 'Supprimer', danger: 1, fn: () => { D.depenses = D.depenses.filter(x => x !== e); peindre(); ecrire(async () => { await q(sb.from('frais_depenses').delete().eq('id', e.id)); jeter(e.justificatif); }); } });
+    ouvrir({ t: 'confirmer', titre: 'Supprimer cette dépense ?', texte: `${libE(e)}, ${fmt(e.montant)}. Le justificatif sera supprimé aussi.`, ok: 'Supprimer', danger: 1, fn: () => { D.depenses = D.depenses.filter(x => x !== e); peindre(); ecrire(async () => { await q(sb.from('frais_depenses').delete().eq('id', e.id)); jeter(e.justificatif); }); } });
   },
   async voirFichier(el) { const p = { t: 'fichier', path: el.dataset.p, titre: el.dataset.t || 'Justificatif' }; if (!p.path) return; ouvrir(p); try { p.url = await urlDe(p.path); } catch (e) { p.err = dbErr(e); } if (S.p === p) panneau(); },
   // envoi
+  finir() { fermer(); if (S.page === 'accueil') go('#/notes'); }, async envoiDirect(el) { fermer(); await ACT.envoi(el); },
   async envoi(el) { await file; if (dem(el.dataset.id)) ouvrir({ t: 'envoi', id: el.dataset.id }); },
   async envoyer() {
     const p = S.p; p.occupe = true; p.err = ''; panneau();
@@ -1312,7 +1333,7 @@ const ACT = {
 const poser = (jour, t) => { const d = releve(jour.slice(0, 7)); S.jour = jour; if (d && D.jours.some(j => j.demande_id === d.id && j.jour === jour)) retirer(d, [jour]); cocher([jour], t); };
 function verifDep(f, n) {
   if (n === 2) { const v = nombre(f.montant); if (!(v > 0 && v < 100000)) return 'Indiquez un montant, par exemple 48,50.'; if (!f.jour || f.jour > aujourdhui()) return 'Indiquez la date de la dépense, aujourd’hui au plus tard.'; }
-  if (n === 3) { if (!f.categorie) return 'Choisissez une catégorie.'; if (f.categorie === 'Repas' && !f.client.trim()) return 'Le nom du client est obligatoire pour un repas.'; }
+  if (n === 3) { if (!f.categorie) return 'Choisissez une catégorie.'; if (f.categorie === REPAS && !f.client.trim()) return 'Le nom du client est obligatoire pour un repas.'; }
   return '';
 }
 async function decider(ids, statut) {
@@ -1339,6 +1360,7 @@ const CH = {
   cert(el) { S.p.cert = el.checked; $('#bEnv').disabled = !el.checked; },
   fStatut(el) { S.adm.statut = el.value; S.adm.coches.clear(); peindre(); }, fMembre(el) { S.adm.membre = el.value; S.adm.coches.clear(); peindre(); },
   coche(el) { S.adm.coches[el.checked ? 'add' : 'delete'](el.dataset.id); peindre(); }, cocheTout(el) { S.adm.coches = new Set(el.checked ? filtrees().map(d => d.id) : []); peindre(); },
+  anNotes(el) { S.anNotes = +el.value; peindre(); },
   annee(el) { S.adm.annee = +el.value; peindre(); },
 };
 const FORM = {
