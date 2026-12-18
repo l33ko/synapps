@@ -31,7 +31,7 @@ const PAGES = [
   ['Rétro Console', '/retro-console/'],
   ['Mes recettes', '/recettes/'],
   ['Mon jardin', '/mon-jardin/'],
-  ['Frais', '/frais/'],
+  ['Suivi Frais et IK', '/frais/'],
 ];
 const APPAREILS = [
   ['iPhone', 'webkit', devices['iPhone 13']],

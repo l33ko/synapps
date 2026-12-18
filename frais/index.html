@@ -45,12 +45,12 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Frais — Synapsium</title>
+<title>Suivi Frais et IK — Synapsium</title>
 <meta name="description" content="Notes de frais et frais kilométriques des salariés de Synapsium.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Frais">
+<meta name="apple-mobile-web-app-title" content="Frais et IK">
 <link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap">
@@ -394,6 +394,7 @@ table.dense .lnk{text-align:left;justify-content:flex-start}
 .duob{margin-top:16px}.duob .btn{flex:1 1 200px}.pfoot .btn.full{flex:1 1 100%}
 @media(max-width:899px){.monthbar h2{flex:1;text-align:center;font-size:21px}.monthbar .sp{display:none}}
 .duob.haut{margin:0 0 16px}@media(min-width:900px){.duob.haut .btn{flex:0 0 auto;min-width:220px}}
+@media(max-width:899px){.who .nm{display:none}}
 </style>
 </head>
 <body>
@@ -683,7 +684,7 @@ function entete() {
     ? [['synthese', 'Synthèse'], ['demandes', 'Demandes'], ['versements', 'Versements'], ['reglages', 'Réglages']]
     : [['accueil', 'Accueil'], ['km', 'Frais km'], ['notes', 'Notes de frais']]) : [];
   const n = D?.admin ? D.demandes.filter(d => d.statut === 'envoyee').length : 0;
-  return `<header class="hdr"><div class="in"><div class="brand">${LOGO}<span>Frais</span></div>
+  return `<header class="hdr"><div class="in"><div class="brand">${LOGO}<span>Suivi Frais et IK</span></div>
    ${nav.length ? `<nav class="nav" aria-label="Rubriques">${nav.map(([k, l]) => `<button type="button" data-act="aller" data-h="#/${k === 'accueil' ? '' : k}" ${S.page === k ? 'aria-current="page"' : ''}>${l}${k === 'demandes' && n ? `<span class="badge" aria-label="${n} à traiter">${n}</span>` : ''}</button>`).join('')}</nav>` : ''}
    ${AUTH ? `<div class="who"><span class="nm">${esc(D?.moi ? nomM(D.moi) : AUTH.email)}</span><button type="button" class="ibtn" data-act="quitter" aria-label="Se déconnecter" title="Se déconnecter">${ic('out')}</button></div>` : ''}</div></header>`;
 }

@@ -8,7 +8,7 @@ La page d'accueil ([`index.html`](index.html)) présente toutes les applications
 |---|---|---|
 | Mon cahier du CP | [`cahier-du-cp/`](cahier-du-cp/) | Lecture, écriture et calcul pour les enfants de CP. |
 | Recettes | [`recettes/`](recettes/) | Carnet de recettes partagé en famille, avec import depuis un lien. |
-| Frais | [`frais/`](frais/) | Notes de frais et frais km des salariés de Synapsium (accès sur inscription, non listée sur l'accueil). |
+| Suivi Frais et IK | [`frais/`](frais/) | Notes de frais et frais km des salariés de Synapsium (accès sur inscription, non listée sur l'accueil). |
 | Synapse | [`synapse/`](synapse/) | Entraînement cérébral : 5 exercices au hasard par jour, 20 jeux, suivi de performance par thème. |
 | Mon jardin | [`mon-jardin/`](mon-jardin/) | Éditeur de plan de jardin à l'échelle, façon paysagiste. |
 | Lego Builder | [`lego-builder/`](lego-builder/) | Constructions Lego en 3D à monter pas à pas, pour les 8-10 ans. |
@@ -110,7 +110,7 @@ Aucun jeu n'est fourni : utilisez des jeux libres (homebrew, par exemple sur itc
 
 Contrairement aux autres applications, celle-ci n'est pas un fichier unique : elle embarque [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) 4.2.3 et des cœurs libretro dans [`retro-console/data/`](retro-console/data/), sous licence GPL-3.0 (voir [`retro-console/data/LICENSE`](retro-console/data/LICENSE)). Modifications apportées : décompression des archives par [fflate](https://github.com/101arrowz/fflate) au lieu des extracteurs d'origine, cœurs reconditionnés en `.zip` (extension `.wasm`), chargement du cœur sans URL `blob:` pour respecter une politique de sécurité stricte, et désactivation de la vérification de mise à jour.
 
-## Frais
+## Suivi Frais et IK
 
 Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (Synapps_test, puis Synapps_public) :
 
