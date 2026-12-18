@@ -682,7 +682,7 @@ const go = h => { if (location.hash === h) route(); else location.hash = h; };
 function entete() {
   const nav = D && !D.refuse ? (D.admin
     ? [['synthese', 'Synthèse'], ['demandes', 'Demandes'], ['versements', 'Versements'], ['reglages', 'Réglages']]
-    : [['accueil', 'Accueil'], ['km', 'Frais km'], ['notes', 'Notes de frais']]) : [];
+    : [['accueil', 'Accueil'], ['notes', 'Notes de frais'], ['km', 'Frais km']]) : [];
   const n = D?.admin ? D.demandes.filter(d => d.statut === 'envoyee').length : 0;
   return `<header class="hdr"><div class="in"><div class="brand">${LOGO}<span>Suivi Frais et IK</span></div>
    ${nav.length ? `<nav class="nav" aria-label="Rubriques">${nav.map(([k, l]) => `<button type="button" data-act="aller" data-h="#/${k === 'accueil' ? '' : k}" ${S.page === k ? 'aria-current="page"' : ''}>${l}${k === 'demandes' && n ? `<span class="badge" aria-label="${n} à traiter">${n}</span>` : ''}</button>`).join('')}</nav>` : ''}
@@ -760,7 +760,7 @@ function bilan(type, an) {
 const repart = b => `<dl class="repart"><div><dt><i class="p0"></i>En préparation</dt><dd>${fmt(b.prep)}</dd></div><div><dt><i class="p1"></i>Envoyé</dt><dd>${fmt(b.env)}</dd></div><div><dt><i class="p2"></i>Remboursé</dt><dd>${fmt(b.remb)}</dd></div></dl>`;
 function carteBilan(type, an, lien) {
   const b = bilan(type, an), km = type === 'km';
-  return `<section class="card bilan"><h2 class="t">${km ? 'Frais km' : 'Notes de frais'} ${an}</h2><div class="gros"><span class="kpi">${fmt(b.total)}</span>${km ? `<span class="kpi k2">${fmtKm(b.km)}</span>` : ''}</div><p class="muted" style="font-size:13.5px">Total depuis le début de l’année</p>${repart(b)}${lien ? `<button type="button" class="lnk" data-act="aller" data-h="#/${km ? 'km' : 'notes'}">${km ? 'Voir mes mois' : 'Voir mes notes'}</button>` : ''}</section>`;
+  return `<section class="card bilan"><h2 class="t">${km ? 'Frais km' : 'Notes de frais'} ${an}</h2><div class="gros"><span class="kpi">${fmt(b.total)}</span>${km ? `<span class="kpi k2">${fmtKm(b.km)}</span>` : ''}</div><p class="muted" style="font-size:13.5px">Total depuis le début de l’année</p>${repart(b)}${lien ? `<button type="button" class="lnk" data-act="aller" data-h="#/${km ? 'km' : 'notes'}">${km ? 'Voir mes IK' : 'Voir mes notes'}</button>` : ''}</section>`;
 }
 function accueil() {
   const corr = D.demandes.filter(d => d.statut === 'a_corriger'), br = D.demandes.filter(d => d.statut === 'brouillon' && plein(d));
@@ -779,14 +779,14 @@ function ecranKm() {
   const m = S.mois, d = releve(m), lock = !modifiable(d), an = +m.slice(0, 4);
   return `<h1 class="pagetitle">Frais km</h1><div class="monthbar"><button type="button" class="btn nv" id="mP" data-act="aller" data-h="#/km/${moisPlus(m, -1)}" aria-label="Mois précédent" ${m <= MOIS_MIN ? 'disabled' : ''}>${ic('left')}</button>
     <h2>${mlabel(m)}</h2><button type="button" class="btn nv" id="mN" data-act="aller" data-h="#/km/${moisPlus(m, 1)}" aria-label="Mois suivant" ${m >= moisMax() ? 'disabled' : ''}>${ic('right')}</button><span class="sp"></span>
-    <button type="button" class="btn act" data-act="ouvres" ${lock ? 'disabled' : ''}>${ic('cal')}Cocher les jours ouvrés</button></div>
+    ${D.trajets.length || lock ? `<button type="button" class="btn act" id="bOuv" data-act="ouvres" ${lock ? 'disabled' : ''}>${ic('cal')}Cocher les jours ouvrés</button>` : `<button type="button" class="btn pri act" id="bOuv" data-act="trajet">${ic('plus')}Définir un nouveau trajet</button>`}</div>
    ${d?.statut === 'a_corriger' ? `<div class="callout warn" style="margin-bottom:14px"><b>Frais km à corriger.</b> ${esc(d.commentaire)}</div>` : ''}
    <div class="mgrid"><section class="card calcard">${calendrier(m, d, lock)}</section><div class="kmw">${carteKm(m, d, lock)}${feuilleKm(m, d, lock)}</div><div class="histw">${historiqueKm(an)}</div></div>`;
 }
 function historiqueKm(an) {
   const ms = []; for (let m = `${an}-01` < MOIS_MIN ? MOIS_MIN : `${an}-01`; m <= moisMax() && m.startsWith(an); m = moisPlus(m, 1)) ms.unshift(m);
   const b = bilan('km', an);
-  return `<section class="card sheetcard"><div class="sech"><h2>Mois déclarés en ${an}</h2><span class="sp"></span><span class="num"><b>${fmt(b.total)}</b> <span class="muted">pour ${fmtKm(b.km)}</span></span></div><div class="sheetbody">${repart(b)}
+  return `<section class="card sheetcard"><div class="sech"><h2>IK déclarées en ${an}</h2><span class="sp"></span><span class="num"><b>${fmt(b.total)}</b> <span class="muted">pour ${fmtKm(b.km)}</span></span></div><div class="sheetbody">${repart(b)}
    ${ms.map(m => { const d = releve(m), n = d ? joursDe(d.id).length : 0, c = n && calculKm(d), ref = D.demandes.filter(x => x.type === 'km' && x.statut === 'refusee' && x.mois.startsWith(m)), ici = m === S.mois;
     return `<div class="rowcard ${ici ? 'ici' : ''}"><div class="main"><b class="maj">${mlabel(m)}</b><div class="muted">${n ? `${pl(n, 'jour')}, ${fmtKm(c.km)}` : 'Aucun trajet déclaré'}</div></div>${n ? `<div class="num"><b>${fmt(c.total)}</b></div>${chip(d.statut)}` : ''}${ici && (!n || modifiable(d)) ? '<span class="tag">affiché</span>' : `<button type="button" class="btn" data-act="${n && !modifiable(d) ? 'ouvrir' : 'aller'}" data-id="${d?.id || ''}" data-h="#/km/${m}" aria-label="${n ? 'Voir' : 'Déclarer'} ${mlabel(m)}">${n ? (modifiable(d) ? 'Continuer' : 'Voir') : 'Déclarer'}</button>`}</div>${ref.map(x => `<div class="rowcard"><div class="main muted">${mlabel(m)}, relevé refusé</div><div class="num">${fmt(x.total)}</div>${chip('refusee')}<button type="button" class="btn" data-act="ouvrir" data-id="${x.id}">Voir</button></div>`).join('')}`; }).join('')}</div></section>`;
 }
@@ -817,7 +817,7 @@ function calendrier(m, d, lock) {
   if (S.jour && S.jour.startsWith(m)) {
     const j = km.get(S.jour);
     h += `<div class="jsel"><b>${dlong(S.jour).replace(/ \d{4}$/, '')}</b><span class="muted">${j ? `${esc(j.motif)}, ${fmtKm(j.km)}` : 'Pas de trajet'}</span><div class="acts">${lock ? '' : `<button type="button" class="btn" data-act="autreTrajet" data-d="${S.jour}">${ic('car')}${j ? 'Changer de trajet' : 'Choisir un trajet'}</button>`}</div></div>`;
-  } else h += `<p class="hint" style="padding:0 4px">${lock ? 'Frais km envoyés : les jours sont verrouillés.' : 'Touchez un jour pour cocher ou décocher votre trajet.'}</p>`;
+  } else h += `<p class="hint" style="padding:0 4px">${lock ? 'Frais km envoyés : les jours sont verrouillés.' : D.trajets.length ? 'Touchez un jour pour cocher ou décocher votre trajet.' : 'Définissez d’abord votre trajet, puis cochez vos jours.'}</p>`;
   return h + '<div class="legend"><span><i style="background:var(--tint);border:1px solid #C9C6F7"></i>Trajet</span><span><i style="background:#E4E4EE"></i>Férié</span></div>';
 }
 function carteKm(m, d, lock) {
@@ -837,7 +837,7 @@ function feuilleKm(m, d, lock) {
     <tfoot><tr><td>Total</td><td class="num">${c.lignes.length}</td><td class="num">${fmtN(c.km)}</td><td class="num">${fmt(c.total)}</td></tr></tfoot></table>
     <div class="cards only-m">${gs.map(x => `<div class="mcard"><div class="l1"><span>${esc(x.j.motif)}</span><span>${fmt(x.t / 100)}</span></div><div class="l2">${pl(x.n, 'jour')}, ${fmtKm(x.km)}</div>${ecartJ(x.j) ? '<span class="tag w">distance modifiée</span>' : ''}</div>`).join('')}</div>
     ${t ? `<p class="hint">Barème ${m.slice(0, 4)}, ${fmtKm(c.avant)} déjà déclarés cette année avec ce véhicule. Le taux baisse après ${fmtKm(5000)} puis ${fmtKm(20000)} par an ; le calcul en tient compte.</p>` : '<p class="callout warn" style="margin-top:10px">Ajoutez votre véhicule pour calculer le montant.</p>'}`
-    : '<div class="callout info">Aucun jour coché. Touchez les jours du calendrier, ou « Cocher les jours ouvrés ».</div>'}</div></section>`;
+    : `<div class="callout info">Aucun jour coché. ${D.trajets.length ? 'Touchez les jours du calendrier, ou « Cocher les jours ouvrés ».' : 'Définissez d’abord votre trajet, puis cochez vos jours dans le calendrier.'}</div`}}</div></section>`;
 }
 const preuve = (e, lock) => e.justificatif ? `<button type="button" class="lnk preuve" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(libE(e))}" title="${esc(e.justificatif_nom)}">${ic('eye')}<span>${esc(e.justificatif_nom || 'Voir')}</span></button>`
   : `<span class="tag b">Manquant</span>${lock ? '' : ` <button type="button" class="lnk" data-act="editDep" data-id="${e.id}">Ajouter</button>`}`;
@@ -1236,7 +1236,7 @@ const ACT = {
         t = await q(sb.from('frais_trajets').update(l).eq('id', p.id).select().single()); Object.assign(D.trajets.find(x => x.id === p.id), t);
         const ids = D.demandes.filter(d => d.type === 'km' && modifiable(d)).map(d => d.id), touches = D.jours.filter(j => j.trajet_id === p.id && ids.includes(j.demande_id));
         if (touches.length) { const { trajet_id, ...maj } = deTrajet(t); await q(sb.from('frais_jours').update(maj).eq('trajet_id', p.id).in('demande_id', ids)); touches.forEach(j => Object.assign(j, maj)); toast(`Trajet mis à jour, ainsi que ${pl(touches.length, 'jour')} pas encore envoyé${touches.length > 1 ? 's' : ''}.`); }
-      } else { t = await q(sb.from('frais_trajets').insert(l).select().single()); D.trajets.push(t); }
+      } else { t = await q(sb.from('frais_trajets').insert(l).select().single()); D.trajets.push(t); if (!p.jour && D.trajets.length === 1) toast('Trajet enregistré. Cochez maintenant vos jours.'); }
       fermer(); if (p.jour === 'ouvres') ACT.ouvres(); else if (p.jour) poser(p.jour, t);
     } catch (e) { erreur(dbErr(e)); }
   },
