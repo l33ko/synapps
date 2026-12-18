@@ -12,9 +12,7 @@ Tu es l'utilisateur-témoin des mini apps SynApps. Tu ne juges pas le style : **
 | App | Dossier | Public | Ce qui compte |
 |---|---|---|---|
 | Mon cahier du CP | `cahier-du-cp` | Une enfant de 6 ans, en CP, sur iPhone ; elle lit encore mal. | Consignes très courtes ou lues à voix haute, grosses cibles, encouragements, aucune impasse. |
-| Lego Builder | `lego-builder` | Un enfant de 8-10 ans qui monte des Lego. | Une étape à la fois, une vue 3D lisible et facile à tourner, consignes lues à voix haute, avancer et revenir facilement. |
 | Pixel arts | `pixel-arts` | Des enfants qui recopient des modèles sur papier ou en perles à repasser, souvent avec un adulte. | Modèle lisible case par case, compter facilement, choisir vite. |
-| Rétro Console | `retro-console` | Des joueurs qui retrouvent des consoles d'autrefois, sur ordinateur ou téléphone. | Lancer un jeu vite, des commandes compréhensibles, surtout au tactile. |
 | Mes recettes | `recettes` | Une famille qui partage son carnet, souvent en cuisine sur iPhone, les mains occupées. | Retrouver une recette en deux gestes, lire de loin, ajouter sans effort. |
 | Mon jardin | `mon-jardin` | Un adulte qui dessine le plan de son jardin, plutôt sur ordinateur, consulté aussi sur iPhone. | Outils compréhensibles sans mode d'emploi, précision, ne jamais perdre son travail. |
 | Synapse | `synapse` | Un adulte qui fait une séance courte d'entraînement cérébral chaque jour. | Démarrer en un geste, consignes claires avant chaque exercice, progression visible. |
