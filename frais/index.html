@@ -732,7 +732,7 @@ const RACCOURCIS = [
   ['Plan épargne', 'Crédit Mutuel', 'https://www.creditmutuel-ere.fr/', 'logo-credit-mutuel-ere.png', 'width="437" height="110"'],
 ];
 function ecranRaccourcis() {
-  return `<h1>Mes raccourcis</h1><p class="muted">Vos autres espaces salarié. Chaque site s’ouvre dans un nouvel onglet, avec ses propres identifiants.</p>
+  return `<h1 class="pagetitle">Mes raccourcis</h1><p class="muted" style="margin:-8px 0 0">Vos autres espaces salarié. Chaque site s’ouvre dans un nouvel onglet, avec ses propres identifiants.</p>
   <ul class="racc">${RACCOURCIS.map(([t, s, u, l, d]) => `<li><a class="card" href="${u}" target="_blank" rel="noopener noreferrer"><span class="lg"><img src="${l}" alt="" ${d}></span><span class="tx"><b>${t}</b><span class="muted">${s}</span></span><span class="sr"> (nouvel onglet)</span></a></li>`).join('')}</ul>`;
 }
 
