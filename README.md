@@ -104,4 +104,6 @@ Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (S
 3. **Edge Functions → Secrets** : `BREVO_API_KEY` (Brevo → SMTP & API → Clés API). L'expéditeur des notifications, compta@synapsium.com, doit être déclaré dans Brevo (Expéditeurs). Les codes de connexion, eux, partent de l'adresse SMTP du projet, commune à toutes les apps.
 4. Dans l'app, « Réglages » : ajouter les salariés, vérifier le barème et la distance de référence.
 
+L'onglet « Mes raccourcis » des salariés (mutuelle, CSE, plan épargne) se modifie dans la liste `RACCOURCIS` de `frais/index.html` ; les logos sont les fichiers `frais/logo-*.png`.
+
 La distance vient du service public Géoplateforme de l'IGN (sans clé). Les PDF et l'export comptable sont fabriqués dans le navigateur.

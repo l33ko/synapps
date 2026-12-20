@@ -395,6 +395,11 @@ table.dense .lnk{text-align:left;justify-content:flex-start}
 @media(max-width:899px){.monthbar h2{flex:1;text-align:center;font-size:21px}.monthbar .sp{display:none}}
 .duob.haut{margin:0 0 16px}@media(min-width:900px){.duob.haut .btn{flex:0 0 auto;min-width:220px}}
 @media(max-width:899px){.who .nm{display:none}}
+.racc{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.racc a{display:flex;flex-direction:column;height:100%;margin:0;padding:0;overflow:hidden;color:inherit;text-decoration:none}.racc a:hover,.racc a:active{border-color:var(--indigo)}.racc a:hover b{color:var(--indigo-d)}
+.racc .lg{display:flex;align-items:center;justify-content:center;height:150px;padding:22px;background:#fff;border-bottom:1px solid var(--line)}.racc img{display:block;max-width:min(100%,210px);max-height:100%;width:auto;height:auto;object-fit:contain}
+.racc .tx{display:flex;flex-direction:column;gap:2px;padding:14px 18px 16px}.racc b{font-family:Outfit,sans-serif;font-weight:600;font-size:18px}.racc .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:699px){.racc{grid-template-columns:1fr;gap:12px}.racc a{flex-direction:row;align-items:stretch}.racc .lg{flex:0 0 136px;height:100px;padding:12px;border-bottom:0;border-right:1px solid var(--line)}.racc .tx{padding:12px 14px;min-width:0;justify-content:center}}
+@media(max-width:379px){.nav button{padding:0 2px;font-size:12px}}
 </style>
 </head>
 <body>
@@ -682,7 +687,7 @@ const go = h => { if (location.hash === h) route(); else location.hash = h; };
 function entete() {
   const nav = D && !D.refuse ? (D.admin
     ? [['synthese', 'Synthèse'], ['demandes', 'Demandes'], ['versements', 'Versements'], ['reglages', 'Réglages']]
-    : [['accueil', 'Accueil'], ['notes', 'Notes de frais'], ['km', 'Frais km']]) : [];
+    : [['accueil', 'Accueil'], ['notes', 'Notes de frais'], ['km', 'Frais km'], ['raccourcis', 'Mes raccourcis']]) : [];
   const n = D?.admin ? D.demandes.filter(d => d.statut === 'envoyee').length : 0;
   return `<header class="hdr"><div class="in"><div class="brand">${LOGO}<span>Suivi Frais et IK</span></div>
    ${nav.length ? `<nav class="nav" aria-label="Rubriques">${nav.map(([k, l]) => `<button type="button" data-act="aller" data-h="#/${k === 'accueil' ? '' : k}" ${S.page === k ? 'aria-current="page"' : ''}>${l}${k === 'demandes' && n ? `<span class="badge" aria-label="${n} à traiter">${n}</span>` : ''}</button>`).join('')}</nav>` : ''}
@@ -694,7 +699,7 @@ function peindre() {
   if (!AUTH) corps = connexion();
   else if (!D) corps = '<main class="wrap"><p class="muted" role="status">Chargement…</p></main>';
   else if (D.refuse) corps = refuse();
-  else corps = `<main class="wrap">${S.decale ? `<div class="callout bad decale" role="alert"><span><b>Vos dernières modifications n’ont pas pu être enregistrées.</b> Ce qui est affiché n’est peut-être pas à jour.</span><button type="button" class="btn" data-act="recharger">Recharger</button></div>` : ''}${({ accueil, km: ecranKm, notes: ecranNotes, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
+  else corps = `<main class="wrap">${S.decale ? `<div class="callout bad decale" role="alert"><span><b>Vos dernières modifications n’ont pas pu être enregistrées.</b> Ce qui est affiché n’est peut-être pas à jour.</span><button type="button" class="btn" data-act="recharger">Recharger</button></div>` : ''}${({ accueil, km: ecranKm, notes: ecranNotes, raccourcis: ecranRaccourcis, demande: ecranDemande, synthese, demandes: ecranDemandes, versements: ecranVersements, reglages: ecranReglages }[S.page])()}</main>`;
   app.innerHTML = entete() + corps;
   if (id) { const e = document.getElementById(id); if (e && app.contains(e)) { e.focus({ preventScroll: true }); if (sel) try { e.setSelectionRange(...sel); } catch {} } }
   poserImages();
@@ -712,13 +717,24 @@ async function route() {
     if (p === 'demandes') S.adm.sel = null;
     if (p === 'demande') { S.page = 'demandes'; S.adm.sel = dem(x) ? x : null; if (S.adm.sel) S.adm.vus.add(x); else toast('Cette demande n’est pas disponible.', true); }
   } else {
-    S.page = p === 'mois' ? 'km' : ['km', 'notes', 'demande'].includes(p) ? p : 'accueil'; S.jour = null;
+    S.page = p === 'mois' ? 'km' : ['km', 'notes', 'demande', 'raccourcis'].includes(p) ? p : 'accueil'; S.jour = null;
     if (S.page === 'km') S.mois = /^\d{4}-\d\d$/.test(x || '') && x >= MOIS_MIN && x <= moisMax() ? x : S.mois || moisMax();
     if (p === 'demande') { const d = dem(x); if (!d) S.page = 'accueil'; else if (d.type === 'km' && modifiable(d)) { S.page = 'km'; S.mois = d.mois.slice(0, 7); } else if (d.statut === 'brouillon') S.page = 'notes'; else S.demande = x; }
   }
   fermer(true); peindre(); scrollTo(0, 0);
 }
 async function recharger() { D = null; await route(); }
+
+/* ---------- salarié : raccourcis ---------- */
+const RACCOURCIS = [
+  ['Mutuelle et prévoyance', 'Malakoff Humanis', 'https://particulier.malakoffhumanis.com/', 'logo-malakoff-humanis.png', 'width="480" height="157"'],
+  ['CSE', 'Swile', 'https://team.swile.co/wallets', 'logo-swile.png', 'width="192" height="192"'],
+  ['Plan épargne', 'Crédit Mutuel', 'https://www.creditmutuel-ere.fr/', 'logo-credit-mutuel-ere.png', 'width="437" height="110"'],
+];
+function ecranRaccourcis() {
+  return `<h1 class="pagetitle">Mes raccourcis</h1><p class="muted" style="margin:-8px 0 0">Vos autres espaces salarié. Chaque site s’ouvre dans un nouvel onglet, avec ses propres identifiants.</p>
+  <ul class="racc">${RACCOURCIS.map(([t, s, u, l, d]) => `<li><a class="card" href="${u}" target="_blank" rel="noopener noreferrer"><span class="lg"><img src="${l}" alt="" ${d}></span><span class="tx"><b>${t}</b><span class="muted">${s}</span></span><span class="sr"> (nouvel onglet)</span></a></li>`).join('')}</ul>`;
+}
 
 /* ---------- connexion ---------- */
 const L = { etape: 1, email: '', msg: '', busy: false };
