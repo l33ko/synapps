@@ -480,9 +480,9 @@ create policy "frais documents : deposer" on storage.objects for insert to authe
 -- le salarié n'ouvre un fichier que si la table le lui attribue (les règles de frais_documents s'appliquent aussi ici)
 create policy "frais documents : voir" on storage.objects for select to authenticated
   using (bucket_id = 'frais-documents' and ((select public.frais_est_admin())
-    or exists (select 1 from public.frais_documents d where d.fichier = name and d.membre = (select public.frais_mon_id()))));
+    or exists (select 1 from public.frais_documents d where d.fichier = objects.name and d.membre = (select public.frais_mon_id()))));
 -- un document encore en ligne ne peut pas être effacé par erreur : il faut d'abord le retirer
 create policy "frais documents : supprimer" on storage.objects for delete to authenticated
-  using (bucket_id = 'frais-documents' and (select public.frais_est_admin()) and not exists (select 1 from public.frais_documents d where d.fichier = name));
+  using (bucket_id = 'frais-documents' and (select public.frais_est_admin()) and not exists (select 1 from public.frais_documents d where d.fichier = objects.name));
 
 notify pgrst, 'reload schema';

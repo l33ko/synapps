@@ -410,7 +410,7 @@ table.dense .lnk{text-align:left;justify-content:flex-start}
  .tabbar .pt{position:absolute;top:4px;left:calc(50% + 5px);min-width:18px;height:18px;border-radius:9px;background:var(--indigo);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff;box-sizing:content-box}
  #synappsTest{bottom:calc(68px + env(safe-area-inset-bottom))!important}#synappsMaj{bottom:calc(72px + env(safe-area-inset-bottom))!important}
 }
-@media(max-width:359px){.tabbar button{font-size:10.5px}}
+@media(max-width:359px){.tabbar button{font-size:10px;letter-spacing:-.02em}}
 /* ---------- documents ---------- */
 .cad{display:flex;gap:8px;align-items:flex-start;margin:-8px 0 14px}.cad svg{flex:none;margin-top:2px}.sheetcard+.sheetcard,.adoc section.card{margin-top:16px}
 .suivi{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:120px}.suivi img{display:block;max-width:100%;height:auto;opacity:0}.suivi.pret{min-height:0}.suivi.pret img{opacity:1}
@@ -429,6 +429,7 @@ table.dense .lnk{text-align:left;justify-content:flex-start}
 #vue{position:fixed;inset:0;z-index:100;background:#12141C;color:#fff;display:flex;flex-direction:column}#vue .vt{display:flex;align-items:center;gap:8px;padding:max(6px,env(safe-area-inset-top)) 8px 6px 14px;background:#1E2230}#vue h2{flex:1;font-size:17px;min-width:0;outline:0}#vue h2 small{display:block;font:500 13px Inter,sans-serif;color:#C9CBDA}
 #vue .vs{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;background:#2A2E3C}#vue .vs:active{cursor:grabbing}#vue .vs p{padding:30px;text-align:center}#vue img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#fff;pointer-events:none;visibility:hidden}
 #vue .vb{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 6px max(6px,env(safe-area-inset-bottom));background:#1E2230;flex-wrap:wrap}.vbtn{min-height:44px;min-width:44px;border-radius:10px;border:1px solid #4A4F63;background:#2A2E3C;color:#fff;font-weight:600;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px}.vbtn:hover{background:#3A3F52}.vbtn:focus-visible{outline:3px solid #B9BBF9;outline-offset:2px}
+@media(min-width:700px) and (max-width:799px){#toast{bottom:calc(76px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -527,7 +528,7 @@ function setAuth(r, extra = {}) {
     email: u.email || extra.email || AUTH?.email || '', uid: u.id || extra.uid || AUTH?.uid || '' };
   store.set(AUTH_KEY, AUTH);
 }
-function logout() { oublierDocs(); AUTH = null; D = null; S.p = null; store.set(AUTH_KEY, null); }
+function logout() { oublierDocs(); S.adm.doc = null; AUTH = null; D = null; S.p = null; store.set(AUTH_KEY, null); }
 async function authFetch(path, body) {
   const r = await fetch(SB.url + path, { method: body ? 'POST' : 'GET',
     headers: { apikey: SB.key, 'Content-Type': 'application/json', ...(AUTH && !body ? { Authorization: 'Bearer ' + AUTH.access_token } : {}) },
@@ -937,6 +938,7 @@ function ouvrir(p) { if (!S.p) origine = document.activeElement?.id || null; S.p
 function fermer(muet) {
   if (S.p?.occupe && S.p.t === 'docEnvoi' && !muet) return;                         // un envoi de documents va à son terme
   if (S.p?.jeter) S.p.jeter.forEach(jeter);
+  if (S.p?.t === 'docEnvoi' && S.p.type === 'suivi' && PREP[S.p.membre]?.suivi) { URL.revokeObjectURL(PREP[S.p.membre].suivi.url); PREP[S.p.membre].suivi = null; }   // image non envoyée : oubliée
   S.p = null; layer.innerHTML = ''; app.inert = false; document.body.style.overflow = '';
   if (!muet) { if (D && !D.refuse) peindre(); if (origine) document.getElementById(origine)?.focus(); }
   origine = null;
@@ -1187,7 +1189,7 @@ async function preparerSuivi(f) {                          // image collée, gli
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
       blob = await new Promise(r => c.toBlob(r, 'image/png')); ext = 'png'; if (!blob || blob.size > 10e6) throw new Error('Cette image est trop lourde (10 Mo au plus).');
     }
-    if (S.p || docSel() !== m) return;                     // l'écran a changé pendant la lecture : on n'envoie rien
+    if (S.p || S.page !== 'documents' || !D?.admin || docSel()?.id !== m.id) return URL.revokeObjectURL(url);   // l'écran a changé pendant la lecture : on n'envoie rien
     const p = prep(m.id); if (p.suivi) URL.revokeObjectURL(p.suivi.url); p.suivi = { blob, ext, nom: f.name || 'suivi', url: blob === f ? url : URL.createObjectURL(blob) };
     ouvrir({ t: 'docEnvoi', type: 'suivi', membre: m.id });
   } catch (e) { URL.revokeObjectURL(url); toast(e.message, true); }
@@ -1207,15 +1209,15 @@ async function envoyerDoc(m, type, x) {
   await q(b.upload(path, x.blob, { contentType: x.ext ? (x.ext === 'png' ? 'image/png' : 'image/jpeg') : 'application/pdf' }));
   let r; try { r = await rpc('frais_deposer_document', { p_membre: m, p_type: type, p_mois: x.mois ? x.mois + '-01' : null, p_fichier: path, p_nom: x.nom }); }
   catch (e) { b.remove([path]).catch(() => {}); throw e; }
-  D.documents = D.documents.filter(d => d.fichier !== r.ancien); D.documents.push(r.document);
-  if (r.ancien) await effacerDoc(r.ancien);
-  return r.document.id;
+  if (D?.documents) D.documents = [...D.documents.filter(d => d.fichier !== r.ancien && d.id !== r.document.id), r.document];
+  return { id: r.document.id, reste: r.ancien ? !await effacerDoc(r.ancien) : false };
 }
 async function effacerDoc(f) {
   oublierDoc(f);
   try { const l = await q(sb.storage.from(SEAU_DOC).remove([f])); if (!l.length) throw 0; return true; }
-  catch { toast('Le document n’est plus visible, mais son fichier est resté dans le stockage. Effacez-le dans Supabase (Storage, frais-documents).', true); return false; }
+  catch { return false; }
 }
+const RESTE = 'Attention : l’ancien fichier n’est plus visible du salarié, mais il est resté dans le stockage. Effacez-le dans Supabase (Storage, frais-documents).';
 const PAN_DOC = {
   docEnvoi(p) {
     const m = membre(p.membre), s = p.type === 'suivi', x = prep(p.membre), l = s ? [x.suivi] : [...x.bul].sort((a, b) => a.mois.localeCompare(b.mois)), vieux = s ? suiviDe(p.membre) : null, rem = s ? [] : l.filter(y => bulletinsDe(p.membre).some(d => d.mois.startsWith(y.mois)));
@@ -1238,21 +1240,22 @@ const ACT_DOC = {
     } catch { toast(`Le navigateur a bloqué la lecture. Faites plutôt ${/Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + V.`, true); }
   },
   async docEnvoyer() {
-    const p = S.p; if (!p.cert || p.occupe) return; const x = prep(p.membre), l = p.type === 'suivi' ? [x.suivi] : [...x.bul], ids = [];
+    const p = S.p; if (!p.cert || p.occupe) return; const x = prep(p.membre), l = p.type === 'suivi' ? [x.suivi] : [...x.bul], ids = []; let reste = false;
     Object.assign(p, { occupe: true, err: '', fait: 0, total: l.length }); panneau(); let err = null;
     for (const y of l) {
-      try { ids.push(await envoyerDoc(p.membre, p.type, y)); if (p.type === 'suivi') { URL.revokeObjectURL(y.url); x.suivi = null; } else x.bul = x.bul.filter(z => z !== y); }
+      try { const r = await envoyerDoc(p.membre, p.type, y); ids.push(r.id); reste ||= r.reste; if (p.type === 'suivi') { URL.revokeObjectURL(y.url); x.suivi = null; } else x.bul = x.bul.filter(z => z !== y); }
       catch (e) { err = e; break; }
       p.fait++; if (p.fait < p.total) { const r = $('[role=status]', layer); if (r) r.textContent = `Envoi ${p.fait + 1} sur ${p.total}…`; }
     }
     if (ids.length) notifier(ids, 'documents');
+    if (!D) return;
     if (err) { if (S.p !== p) return toast(dbErr(err), true); p.cert = false; return erreur(`${ids.length ? `${pl(ids.length, 'document')} sur ${p.total} envoyé${ids.length > 1 ? 's' : ''}. ` : ''}${dbErr(err)}`); }
-    p.occupe = false; if (S.p === p) fermer(); else peindre(); toast(`Envoyé à ${nomM(membre(p.membre))}.`);
+    p.occupe = false; if (S.p === p) fermer(); else peindre(); toast(`Envoyé à ${nomM(membre(p.membre))}.${reste ? ' ' + RESTE : ''}`, reste);
   },
   docRetirer(el) {
     const d = D.documents.find(x => x.id === el.dataset.id), n = nomM(membre(d.membre));
     ouvrir({ t: 'confirmer', titre: d.type === 'suivi' ? 'Retirer le suivi ?' : `Retirer le bulletin de ${mlabel(d.mois)} ?`, texte: `Il disparaîtra de l’espace de ${n}. Vous pourrez en déposer un autre.`, ok: `Retirer pour ${n}`, danger: 1,
-      fn: () => ecrire(async () => { const f = await rpc('frais_retirer_document', { p_document: d.id }); D.documents = D.documents.filter(x => x !== d); peindre(); if (await effacerDoc(f)) toast('Document retiré.'); }) });
+      fn: () => ecrire(async () => { const f = await rpc('frais_retirer_document', { p_document: d.id }); if (D?.documents) { D.documents = D.documents.filter(x => x.id !== d.id); peindre(); } if (await effacerDoc(f)) toast('Document retiré.'); else toast(RESTE, true); }) });
   },
   async bulletin(el) {
     const d = D.documents.find(x => x.id === el.dataset.id), p = { t: 'pdf', titre: `Bulletin de paie, ${mlabel(d.mois)}`, nom: nomBulletin(d), attente: 'Ouverture du bulletin…', pret: 'Le bulletin est prêt.' }; ouvrir(p);
@@ -1714,7 +1717,7 @@ async function demarrer() {
     } else L.msg = 'Lien expiré ou déjà utilisé. Demandez un nouveau code.';
   }
   addEventListener('hashchange', route);
-  addEventListener('storage', e => { if (e.key !== AUTH_KEY) return; const u = AUTH?.uid; AUTH = store.get(AUTH_KEY); if (AUTH?.uid !== u) { D = null; route(); } });
+  addEventListener('storage', e => { if (e.key !== AUTH_KEY) return; const u = AUTH?.uid; AUTH = store.get(AUTH_KEY); if (AUTH?.uid !== u) { oublierDocs(); fermer(true); D = null; S.adm.doc = null; route(); } });
   let vu = Date.now();
   document.addEventListener('visibilitychange', async () => {   // au retour sur l'app, on relit l'état réel
     if (document.hidden) { vu = Date.now(); return; }
