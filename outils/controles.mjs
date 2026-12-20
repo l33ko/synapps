@@ -14,7 +14,8 @@ const ok = [];
 
 // ---------- Les pages : l'accueil et chaque dossier d'app ----------
 const apps = readdirSync(racine).filter(d => !ignores.has(d) && !d.startsWith('.') &&
-  statSync(join(racine, d)).isDirectory() && existsSync(join(racine, d, 'index.html')));
+  statSync(join(racine, d)).isDirectory() && existsSync(join(racine, d, 'index.html')) &&
+  !readFileSync(join(racine, d, 'index.html'), 'utf8').includes('<!-- SynApps — redirection'));   // ancienne adresse d'une app : simple renvoi
 const pages = ['index.html', ...apps.map(a => `${a}/index.html`)];
 
 for (const p of pages) {

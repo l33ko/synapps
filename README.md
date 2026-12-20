@@ -8,7 +8,7 @@ La page d'accueil ([`index.html`](index.html)) présente toutes les applications
 |---|---|---|
 | Mon cahier du CP | [`cahier-du-cp/`](cahier-du-cp/) | Lecture, écriture et calcul pour les enfants de CP. |
 | Recettes | [`recettes/`](recettes/) | Carnet de recettes partagé en famille, avec import depuis un lien. |
-| Suivi Frais et IK | [`frais/`](frais/) | Notes de frais et frais km des salariés de Synapsium (accès sur inscription, non listée sur l'accueil). |
+| MySynapse | [`rh/`](rh/) | Espace des salariés de Synapsium : notes de frais, frais km, bulletins de paie et raccourcis (accès sur inscription, non listée sur l'accueil). |
 | Synapse | [`synapse/`](synapse/) | Entraînement cérébral : 5 exercices au hasard par jour, 20 jeux, suivi de performance par thème. |
 | Mon jardin | [`mon-jardin/`](mon-jardin/) | Éditeur de plan de jardin à l'échelle, façon paysagiste. |
 | Pixel arts | [`pixel-arts/`](pixel-arts/) | Modèles de pixel art à recopier sur papier ou en perles à repasser. |
@@ -95,15 +95,19 @@ Des modèles de pixel art pour les enfants, à recopier sur papier quadrillé ou
 - **Image à garder** : une image du modèle avec sa légende, à enregistrer ou imprimer.
 - **Créer** : transformer une image en pixel art (taille et nombre de couleurs réglables, couleurs de perles courantes) ou dessiner case par case. Les créations s'ajoutent au catalogue dans « Mes modèles », enregistrées dans le navigateur de l'appareil.
 
-## Suivi Frais et IK
+## MySynapse
 
 Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (Synapps_test, puis Synapps_public) :
 
-1. **SQL Editor** : exécuter [`frais/supabase.sql`](frais/supabase.sql), puis inscrire l'administrateur (commande en tête du script, à ne pas enregistrer dans le dépôt).
-2. **Edge Functions → Deploy a new function → Via Editor** : nom `frais-notifie`, coller [`frais/frais-notifie.ts`](frais/frais-notifie.ts), laisser « Verify JWT » activé.
+1. **SQL Editor** : exécuter [`rh/supabase.sql`](rh/supabase.sql), puis inscrire l'administrateur (commande en tête du script, à ne pas enregistrer dans le dépôt).
+2. **Edge Functions → Deploy a new function → Via Editor** : nom `frais-notifie`, coller [`rh/frais-notifie.ts`](rh/frais-notifie.ts), laisser « Verify JWT » activé.
 3. **Edge Functions → Secrets** : `BREVO_API_KEY` (Brevo → SMTP & API → Clés API). L'expéditeur des notifications, compta@synapsium.com, doit être déclaré dans Brevo (Expéditeurs). Les codes de connexion, eux, partent de l'adresse SMTP du projet, commune à toutes les apps.
 4. Dans l'app, « Réglages » : ajouter les salariés, vérifier le barème et la distance de référence.
 
-L'onglet « Mes raccourcis » des salariés (mutuelle, CSE, plan épargne) se modifie dans la liste `RACCOURCIS` de `frais/index.html` ; les logos sont les fichiers `frais/logo-*.png`.
+« Mes documents » (suivi et bulletins de paie) : déposés par l'administrateur dans « Documents », rangés dans le stockage privé `frais-documents`, visibles seulement par leur destinataire et par lui. Un document retiré ou remplacé est effacé de Supabase.
+
+L'ancienne adresse `/frais/` renvoie vers `/rh/` ([`frais/index.html`](frais/index.html)). Les tables, fonctions et stockages gardent le préfixe `frais_`.
+
+L'onglet « Mes raccourcis » des salariés (mutuelle, CSE, plan épargne) se modifie dans la liste `RACCOURCIS` de `rh/index.html` ; les logos sont les fichiers `rh/logo-*.png`.
 
 La distance vient du service public Géoplateforme de l'IGN (sans clé). Les PDF et l'export comptable sont fabriqués dans le navigateur.
