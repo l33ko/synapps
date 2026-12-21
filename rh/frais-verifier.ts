@@ -43,14 +43,18 @@ const OUTIL = {
 function base64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
 const type = (p) => /\.pdf$/i.test(p) ? 'application/pdf' : /\.png$/i.test(p) ? 'image/png' : /\.webp$/i.test(p) ? 'image/webp' : 'image/jpeg';
 
+const illisible = (remarque) => ({ lisible: false, montant_lu: null, devise: null, date_lue: null, commercant: '', remarque });
 async function lire(cle, octets, chemin) {
-  const t = type(chemin), source = { type: 'base64', media_type: t, data: base64(octets) };
+  const t = type(chemin);
+  if (octets.length > (t === 'application/pdf' ? 30e6 : 5e6)) return illisible('fichier trop lourd pour la lecture automatique');
+  const source = { type: 'base64', media_type: t, data: base64(octets) };
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(60000),
     headers: { 'x-api-key': cle, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: MODELE, max_tokens: 400, system: CONSIGNE, tools: [OUTIL], tool_choice: { type: 'tool', name: 'releve' },
       messages: [{ role: 'user', content: [{ type: t === 'application/pdf' ? 'document' : 'image', source }, { type: 'text', text: 'Relève ce justificatif.' }] }] }),
   });
+  if (r.status === 400 || r.status === 413) return illisible('document refusé par la lecture automatique');   // définitif : inutile de relire
   if (!r.ok) throw new Error('Anthropic ' + r.status + ' ' + (await r.text()).slice(0, 200));
   const x = (await r.json()).content?.find((c) => c.type === 'tool_use')?.input;
   if (!x) throw new Error('Réponse sans relevé');
@@ -81,7 +85,7 @@ Deno.serve(async (req) => {
     const lu = new Map((faits || []).map((v) => [v.depense_id, v.justificatif]));
     const reste = deps.filter((e) => lu.get(e.id) !== e.justificatif).slice(0, MAX);
     let lus = 0, echecs = 0;
-    for (let i = 0; i < reste.length; i += 3) await Promise.all(reste.slice(i, i + 3).map(async (e) => {
+    for (let i = 0; i < reste.length; i += 2) await Promise.all(reste.slice(i, i + 2).map(async (e) => {
       try {
         const { data: f, error } = await base.storage.from('frais-justificatifs').download(e.justificatif);
         if (error) throw error;

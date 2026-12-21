@@ -1337,24 +1337,24 @@ function verif(e) {
   if (!v.lisible) return { t: 'illisible', raisons: ['justificatif illisible pour la lecture automatique' + (v.remarque ? ` (${v.remarque})` : '')] };
   const r = [];
   if (v.devise && v.devise !== 'EUR') r.push(`montant du justificatif en ${v.devise} : ${String(v.montant_lu).replace('.', ',')} ${v.devise}`);
-  else if (Math.abs(v.montant_lu - e.montant) > TOL) r.push(`justificatif : ${fmt(v.montant_lu)}, déclaré : ${fmt(e.montant)}`);
+  else if (Math.round(Math.abs(v.montant_lu - e.montant) * 100) > TOL * 100) r.push(`justificatif : ${fmt(v.montant_lu)}, déclaré : ${fmt(e.montant)}`);
   if (v.date_lue && Math.abs(Date.parse(v.date_lue) - Date.parse(e.jour)) > 3 * 864e5) r.push(`date du justificatif : ${dfr(v.date_lue)}`);
   if (v.remarque) r.push(v.remarque);
-  return { t: r.length && (r.length > 1 || !v.remarque) ? 'a_verifier' : 'ok', raisons: r, v };
+  return { t: r.length ? 'a_verifier' : 'ok', raisons: r, v };
 }
 const aVerifier = d => d.type === 'ndf' && D.verifs ? depDe(d.id).filter(e => ['a_verifier', 'illisible'].includes(verif(e)?.t)).length : 0;
 const tagVerif = d => { const n = aVerifier(d); return n ? ` <span class="tag b">${n} à vérifier</span>` : ''; };
 function blocVerif(d) {
   if (!D.admin || !D.verifs || d.type !== 'ndf') return '';
-  const l = depDe(d.id), att = l.filter(e => !verif(e)), pb = l.map(e => [e, verif(e)]).filter(([, x]) => x && x.t !== 'ok');
-  if (d.statut === 'envoyee' && att.length) lancerVerif(d.id);
-  const enCours = d.statut === 'envoyee' && att.length ? `<p class="hint" role="status">${ic('eye')} ${VERIF.err.has(d.id) ? 'Lecture automatique des justificatifs indisponible pour le moment.' : `Lecture des justificatifs en cours (${pl(att.length, 'dépense')})…`}</p>` : '';
+  const l = depDe(d.id), att = l.filter(e => e.justificatif && !verif(e)), pb = l.map(e => [e, verif(e)]).filter(([, x]) => x && x.t !== 'ok');
+  if (d.statut === 'envoyee' && att.length) lancerVerif(d.id, att.map(e => e.justificatif).join());
+  const enCours = d.statut === 'envoyee' && att.length ? `<p class="hint" role="status">${ic('eye')} ${VERIF.err.has(d.id) ? 'Lecture automatique indisponible pour le moment. Rechargez la page plus tard.' : `Lecture des justificatifs en cours (${pl(att.length, 'dépense')})…`}</p>` : '';
   if (!pb.length) return enCours + (l.length && !att.length ? `<p class="hint">${ic('check')} Montants cohérents avec les justificatifs (à 1 € près).</p>` : '');
   return `<div class="callout bad verif" style="margin-bottom:12px"><b>À vérifier : ${pl(pb.length, 'dépense')}</b><ul>${pb.map(([e, x]) => `<li><b>${dcourt(e.jour)}, ${esc(libE(e))}</b> : ${x.raisons.map(esc).join(' ; ')}.</li>`).join('')}</ul><p class="hint" style="margin:6px 0 0">Lecture automatique : elle peut se tromper. C’est à vous de décider.</p></div>${enCours}`;
 }
-const VERIF = { cours: new Set(), err: new Set() };
-async function lancerVerif(id) {
-  if (VERIF.cours.has(id) || VERIF.err.has(id)) return; VERIF.cours.add(id);
+const VERIF = { cours: new Set(), err: new Set(), fait: new Set() };     // une tentative par demande et par jeu de justificatifs, le temps de la visite
+async function lancerVerif(id, cle) {
+  if (VERIF.cours.has(id) || VERIF.fait.has(id + cle)) return; VERIF.cours.add(id); VERIF.fait.add(id + cle); VERIF.err.delete(id);
   try {
     const r = await q(sb.functions.invoke('frais-verifier', { body: { demande: id } }));
     if (r?.error || r?.echecs) VERIF.err.add(id);
