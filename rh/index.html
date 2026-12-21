@@ -430,6 +430,7 @@ table.dense .lnk{text-align:left;justify-content:flex-start}
 #vue .vs{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;background:#2A2E3C}#vue .vs:active{cursor:grabbing}#vue .vs p{padding:30px;text-align:center}#vue img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#fff;pointer-events:none;visibility:hidden}
 #vue .vb{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 6px max(6px,env(safe-area-inset-bottom));background:#1E2230;flex-wrap:wrap}.vbtn{min-height:44px;min-width:44px;border-radius:10px;border:1px solid #4A4F63;background:#2A2E3C;color:#fff;font-weight:600;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px}.vbtn:hover{background:#3A3F52}.vbtn:focus-visible{outline:3px solid #B9BBF9;outline-offset:2px}
 @media(min-width:700px) and (max-width:799px){#toast{bottom:calc(76px + env(safe-area-inset-bottom))}}
+.verif ul{margin:6px 0 0;padding-left:20px}.verif li{margin:3px 0}
 </style>
 </head>
 <body>
@@ -581,6 +582,7 @@ async function tout(table, ordre) {                        // Supabase renvoie 1
     if (l.length < 1000) return out;
   }
 }
+const SANS_TABLE = e => { if (/schema cache|does not exist|Could not find/i.test(e?.message || '')) return null; throw e; };
 async function charger() {
   const membres = await tout('frais_membres', ['id']);
   const moi = membres.find(m => m.email === (AUTH?.email || '').toLowerCase());
@@ -588,9 +590,10 @@ async function charger() {
   const [demandes, depenses, jours, vehicules, trajets, bareme, reglages, versements, documents] = await Promise.all([
     tout('frais_demandes', ['cree_le', 'id']), tout('frais_depenses', ['jour', 'id']), tout('frais_jours', ['demande_id', 'jour']), tout('frais_vehicules', ['cree_le', 'id']),
     tout('frais_trajets', ['cree_le', 'id']), tout('frais_bareme', ['annee']), tout('frais_reglages', ['id']), tout('frais_versements', ['numero']),
-    tout('frais_documents', ['depose_le', 'id']).catch(e => { if (/schema cache|does not exist|Could not find/i.test(e?.message || '')) return null; throw e; })]);   // table pas encore créée : le reste de l'app fonctionne
+    tout('frais_documents', ['depose_le', 'id']).catch(SANS_TABLE)]);
+  const verifs = moi.role === 'admin' ? await tout('frais_verifs', ['depense_id']).catch(SANS_TABLE) : null;   // table pas encore créée : le reste de l'app fonctionne
   S.decale = false;
-  D = { moi, admin: moi.role === 'admin', membres, demandes, depenses, jours, vehicules, trajets, bareme, reglages: reglages[0] || { itineraire: 'fastest' }, versements, documents };
+  D = { moi, admin: moi.role === 'admin', membres, demandes, depenses, jours, vehicules, trajets, bareme, reglages: reglages[0] || { itineraire: 'fastest' }, versements, documents, verifs };
 }
 // écritures l'une après l'autre ; en cas d'échec on recharge l'état réel
 let file = Promise.resolve();
@@ -922,7 +925,7 @@ function versementDe(d) {
 function detailLignes(d) {
   if (d.type === 'ndf') {
     const l = depDe(d.id);
-    return `<table class="recap"><thead><tr><th>Date</th><th>Dépense</th><th class="num">Montant</th></tr></thead><tbody>${l.map(e => `<tr><td>${dcourt(e.jour)}</td><td>${e.categorie}${e.description ? ', ' + esc(e.description) : ''}${e.client ? ` (${esc(e.client)})` : ''}</td><td class="num">${fmt(e.montant)}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Total TTC</td><td class="num">${fmt(totalD(d))}</td></tr></tbody></table>
+    return `<table class="recap"><thead><tr><th>Date</th><th>Dépense</th><th class="num">Montant</th></tr></thead><tbody>${l.map(e => `<tr><td>${dcourt(e.jour)}</td><td>${e.categorie}${e.description ? ', ' + esc(e.description) : ''}${e.client ? ` (${esc(e.client)})` : ''}</td><td class="num">${fmt(e.montant)}${D.admin && ['a_verifier', 'illisible'].includes(verif(e)?.t) ? '<br><span class="tag b">à vérifier</span>' : ''}</td></tr>`).join('')}<tr class="tot"><td colspan="2">Total TTC</td><td class="num">${fmt(totalD(d))}</td></tr></tbody></table>
      <div class="subh">Justificatifs</div><div class="thumbs">${l.map(e => e.justificatif ? `<button type="button" class="thumb" data-act="voirFichier" data-p="${esc(e.justificatif)}" data-t="${esc(libE(e))}" data-img="${esc(e.justificatif)}" aria-label="Justificatif : ${esc(libE(e))}, ${fmt(e.montant)}">${estPdf(e.justificatif) ? ic('file') : ''}<span>${dcourt(e.jour)}</span></button>` : '<span class="tag b">Manquant</span>').join('')}</div>`;
   }
   const c = calculKm(d), v = c.v, ec = [...new Map(c.lignes.filter(ecartJ).map(j => [j.depart + j.arrivee + j.km, j])).values()];
@@ -1052,7 +1055,7 @@ function carteSalarie(m) {
 const filtrees = () => visibles().filter(d => (!S.adm.statut || d.statut === S.adm.statut) && (!S.adm.membre || d.membre === S.adm.membre)).sort((a, b) => b.envoyee_le.localeCompare(a.envoyee_le));
 function ecranDemandes() {
   const a = S.adm, l = filtrees(), sel = a.sel && dem(a.sel), n = a.coches.size;
-  const cb = d => `<label><input type="checkbox" data-ch="coche" data-id="${d.id}" id="k-${d.id}" aria-label="Sélectionner ${titre(d)}, ${esc(nomM(membre(d.membre)))}" ${a.coches.has(d.id) ? 'checked' : ''}></label>`, te = d => aEcart(d) ? ' <span class="tag w">distance modifiée</span>' : '';
+  const cb = d => `<label><input type="checkbox" data-ch="coche" data-id="${d.id}" id="k-${d.id}" aria-label="Sélectionner ${titre(d)}, ${esc(nomM(membre(d.membre)))}" ${a.coches.has(d.id) ? 'checked' : ''}></label>`, te = d => (aEcart(d) ? ' <span class="tag w">distance modifiée</span>' : '') + tagVerif(d);
   return `<h1 class="pagetitle">Demandes reçues</h1><div class="filters"><select class="inp" id="fSt" data-ch="fStatut" aria-label="Statut"><option value="">Tous les statuts</option>${Object.entries(STATUTS).filter(([k]) => k !== 'brouillon').map(([k, t]) => `<option value="${k}" ${a.statut === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
    <select class="inp" id="fMe" data-ch="fMembre" aria-label="Salarié"><option value="">Tous les salariés</option>${salaries().map(m => `<option value="${m.id}" ${a.membre === m.id ? 'selected' : ''}>${esc(nomM(m))}</option>`).join('')}</select><span class="muted">${pl(l.length, 'demande')}, ${fmt(somme(l, totalD))}</span></div>
    ${n ? `<div class="bulk"><b>${pl(n, 'sélectionnée')}</b><button class="btn pri" type="button" data-act="validerLot">${ic('check')}Valider</button><button class="btn" type="button" data-act="zipLot">${ic('dl')}Télécharger les PDF</button><button class="btn" type="button" data-act="decocher">Désélectionner</button></div>` : ''}
@@ -1066,7 +1069,7 @@ function detailAdm(d) {
   const acts = d.statut === 'envoyee' ? b('valider', ic('check') + 'Valider', 'ok') + b('decision', 'Renvoyer à corriger', '', 'data-s="a_corriger"') + b('decision', 'Refuser', 'dng', 'data-s="refusee"')
     : d.statut === 'validee' ? `<button type="button" class="btn pri" data-act="verser" data-ids="${d.id}">Verser ${fmt(d.total)}</button>` + b('annulerValidation', 'Annuler la validation') : '';
   return `<div class="dh"><button type="button" class="ibtn back" data-act="fermerDetail" aria-label="Retour à la liste">${ic('left')}</button><div><h2>${titre(d)}</h2><p style="margin-top:6px">${chip(d.statut)} <span class="muted">${esc(nomM(m))}, envoyée le ${dfr(jourParis(d.envoyee_le))}</span></p></div></div>
-   <div class="db">${d.commentaire ? `<div class="callout info" style="margin-bottom:12px"><b>Votre commentaire :</b> ${esc(d.commentaire)}</div>` : ''}${d.statut === 'a_corriger' ? `<p class="callout warn" style="margin-bottom:12px">En attente de correction.</p>` : ''}${detailLignes(d)}${versementDe(d)}
+   <div class="db">${d.commentaire ? `<div class="callout info" style="margin-bottom:12px"><b>Votre commentaire :</b> ${esc(d.commentaire)}</div>` : ''}${d.statut === 'a_corriger' ? `<p class="callout warn" style="margin-bottom:12px">En attente de correction.</p>` : ''}${blocVerif(d)}${detailLignes(d)}${versementDe(d)}
    <div class="acts" style="margin-top:16px">${acts}</div><div class="acts" style="margin-top:12px">${b('pdf', ic('eye') + 'Aperçu du PDF')}${b('zipUn', ic('dl') + 'PDF et justificatifs')}</div></div>`;
 }
 function ecranVersements() {
@@ -1324,6 +1327,42 @@ function vuPoser() {
 }
 addEventListener('resize', () => { const s = $('#vs'); if (s && $('#vimg')) { V.sw = s.clientWidth; V.sh = s.clientHeight; V.k = Math.max(V.k, vuMin()); vuPoser(); } });
 
+/* ---------- vérification des justificatifs (administrateur seulement) ----------
+   La fonction « frais-verifier » lit chaque justificatif ; la comparaison avec la saisie se fait ici,
+   à 1 € près : la lecture ne décide rien, elle signale. */
+const TOL = 1;
+function verif(e) {
+  const v = D.verifs?.find(x => x.depense_id === e.id && x.justificatif === e.justificatif);
+  if (!v) return null;
+  if (!v.lisible) return { t: 'illisible', raisons: ['justificatif illisible pour la lecture automatique' + (v.remarque ? ` (${v.remarque})` : '')] };
+  const r = [];
+  if (v.devise && v.devise !== 'EUR') r.push(`montant du justificatif en ${v.devise} : ${String(v.montant_lu).replace('.', ',')} ${v.devise}`);
+  else if (Math.abs(v.montant_lu - e.montant) > TOL) r.push(`justificatif : ${fmt(v.montant_lu)}, déclaré : ${fmt(e.montant)}`);
+  if (v.date_lue && Math.abs(Date.parse(v.date_lue) - Date.parse(e.jour)) > 3 * 864e5) r.push(`date du justificatif : ${dfr(v.date_lue)}`);
+  if (v.remarque) r.push(v.remarque);
+  return { t: r.length && (r.length > 1 || !v.remarque) ? 'a_verifier' : 'ok', raisons: r, v };
+}
+const aVerifier = d => d.type === 'ndf' && D.verifs ? depDe(d.id).filter(e => ['a_verifier', 'illisible'].includes(verif(e)?.t)).length : 0;
+const tagVerif = d => { const n = aVerifier(d); return n ? ` <span class="tag b">${n} à vérifier</span>` : ''; };
+function blocVerif(d) {
+  if (!D.admin || !D.verifs || d.type !== 'ndf') return '';
+  const l = depDe(d.id), att = l.filter(e => !verif(e)), pb = l.map(e => [e, verif(e)]).filter(([, x]) => x && x.t !== 'ok');
+  if (d.statut === 'envoyee' && att.length) lancerVerif(d.id);
+  const enCours = d.statut === 'envoyee' && att.length ? `<p class="hint" role="status">${ic('eye')} ${VERIF.err.has(d.id) ? 'Lecture automatique des justificatifs indisponible pour le moment.' : `Lecture des justificatifs en cours (${pl(att.length, 'dépense')})…`}</p>` : '';
+  if (!pb.length) return enCours + (l.length && !att.length ? `<p class="hint">${ic('check')} Montants cohérents avec les justificatifs (à 1 € près).</p>` : '');
+  return `<div class="callout bad verif" style="margin-bottom:12px"><b>À vérifier : ${pl(pb.length, 'dépense')}</b><ul>${pb.map(([e, x]) => `<li><b>${dcourt(e.jour)}, ${esc(libE(e))}</b> : ${x.raisons.map(esc).join(' ; ')}.</li>`).join('')}</ul><p class="hint" style="margin:6px 0 0">Lecture automatique : elle peut se tromper. C’est à vous de décider.</p></div>${enCours}`;
+}
+const VERIF = { cours: new Set(), err: new Set() };
+async function lancerVerif(id) {
+  if (VERIF.cours.has(id) || VERIF.err.has(id)) return; VERIF.cours.add(id);
+  try {
+    const r = await q(sb.functions.invoke('frais-verifier', { body: { demande: id } }));
+    if (r?.error || r?.echecs) VERIF.err.add(id);
+    if (D?.admin && D.verifs) { D.verifs = await tout('frais_verifs', ['depense_id']); if (!S.p) peindre(); }
+  } catch { VERIF.err.add(id); if (D?.admin && !S.p) peindre(); }
+  finally { VERIF.cours.delete(id); }
+}
+
 /* ---------- PDF et archive ---------- */
 let pdfLib = null;
 const chargerPdf = () => pdfLib ||= import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js').catch(e => { pdfLib = null; throw e; });
@@ -1578,7 +1617,7 @@ const ACT = {
   async envoi(el) { await file; if (dem(el.dataset.id)) ouvrir({ t: 'envoi', id: el.dataset.id }); },
   async envoyer() {
     const p = S.p; p.occupe = true; p.err = ''; panneau();
-    try { const d = await rpc('frais_envoyer', { p_demande: p.id, p_certifie: !!p.cert }); majD(d); notifier([p.id]); try { await charger(); } catch { S.decale = true; } fermer(true); go('#/'); toast(`Demande envoyée : ${fmt(d.total)}.`); }
+    try { const d = await rpc('frais_envoyer', { p_demande: p.id, p_certifie: !!p.cert }); majD(d); notifier([p.id]); if (d.type === 'ndf') sb.functions.invoke('frais-verifier', { body: { demande: p.id } }).catch(() => {}); try { await charger(); } catch { S.decale = true; } fermer(true); go('#/'); toast(`Demande envoyée : ${fmt(d.total)}.`); }
     catch (e) { erreur(dbErr(e)); }
   },
   async pdf(el) {
