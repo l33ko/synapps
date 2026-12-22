@@ -485,4 +485,25 @@ create policy "frais documents : voir" on storage.objects for select to authenti
 create policy "frais documents : supprimer" on storage.objects for delete to authenticated
   using (bucket_id = 'frais-documents' and (select public.frais_est_admin()) and not exists (select 1 from public.frais_documents d where d.fichier = objects.name));
 
+-- ---------- Vérification automatique des justificatifs (notes de frais) ----------
+-- L'Edge Function « frais-verifier » lit chaque justificatif et range ici ce qu'elle y a lu.
+-- La comparaison avec la saisie du salarié se fait dans la page de l'administrateur, à 1 € près.
+-- Lecture réservée à l'administrateur ; seule la fonction (clé serveur) écrit.
+create table if not exists public.frais_verifs (
+  depense_id   uuid primary key references public.frais_depenses(id) on delete cascade,
+  justificatif text not null check (char_length(justificatif) < 300),   -- le fichier lu : un nouveau justificatif relance la lecture
+  lisible      boolean not null,
+  montant_lu   numeric(10,2) check (montant_lu >= 0 and montant_lu < 1000000),
+  devise       text check (char_length(devise) <= 3),
+  date_lue     date,
+  commercant   text not null default '' check (char_length(commercant) < 120),
+  remarque     text not null default '' check (char_length(remarque) < 300),
+  verifie_le   timestamptz not null default now()
+);
+alter table public.frais_verifs enable row level security;
+revoke all on public.frais_verifs from anon, authenticated;
+grant select on public.frais_verifs to authenticated;
+drop policy if exists "admin" on public.frais_verifs;
+create policy "admin" on public.frais_verifs for select to authenticated using ((select public.frais_est_admin()));
+
 notify pgrst, 'reload schema';

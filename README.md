@@ -106,6 +106,8 @@ Réservée aux salariés inscrits. Mise en place, dans chaque projet Supabase (S
 
 « Mes documents » (suivi et bulletins de paie) : déposés par l'administrateur dans « Documents », rangés dans le stockage privé `frais-documents`, visibles seulement par leur destinataire et par lui. Un document retiré ou remplacé est effacé de Supabase.
 
+Vérification des justificatifs : à l'envoi d'une note de frais, l'Edge Function [`frais-verifier`](rh/frais-verifier.ts) fait lire chaque justificatif par Claude (API Anthropic, secret `ANTHROPIC_API_KEY`) et range ce qu'elle a lu dans `frais_verifs`. La page de l'administrateur compare avec la saisie, à 1 € près, et affiche « à vérifier » ; elle ne décide rien, et le salarié ne voit pas ce résultat.
+
 L'ancienne adresse `/frais/` renvoie vers `/rh/` ([`frais/index.html`](frais/index.html)). Les tables, fonctions et stockages gardent le préfixe `frais_`.
 
 L'onglet « Mes raccourcis » des salariés (mutuelle, CSE, plan épargne) se modifie dans la liste `RACCOURCIS` de `rh/index.html` ; les logos sont les fichiers `rh/logo-*.png`.
