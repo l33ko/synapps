@@ -1,5 +1,5 @@
 -- =============================================================
---  SynApps · Frais — notes de frais et frais km des salariés de Synapsium
+--  SynApps · MySynapse — espace des salariés de Synapsium : notes de frais, frais km, documents
 --  SQL Editor > New query > coller > Run. Peut être relancé sans risque.
 --
 --  Principe : seules les adresses inscrites dans « frais_membres » ont accès.
@@ -393,5 +393,96 @@ create policy "frais : voir" on storage.objects for select to authenticated
   using (bucket_id = 'frais-justificatifs' and (((storage.foldername(name))[1] = (select auth.uid())::text and (select public.frais_mon_id()) is not null) or ((select public.frais_est_admin()) and public.frais_fichier_transmis(name))));
 create policy "frais : supprimer" on storage.objects for delete to authenticated
   using (bucket_id = 'frais-justificatifs' and (storage.foldername(name))[1] = (select auth.uid())::text and not public.frais_fichier_verrouille(name));
+
+-- ---------- Documents confidentiels (suivi et bulletins de paie) ----------
+-- Déposés par l'administrateur, visibles uniquement par leur destinataire et par lui.
+-- Un seul suivi par salarié (le nouveau remplace l'ancien), un seul bulletin par mois.
+create table if not exists public.frais_documents (
+  id         uuid primary key default gen_random_uuid(),
+  membre     uuid not null references public.frais_membres(id),
+  type       text not null check (type in ('suivi', 'bulletin')),
+  mois       date check (mois = date_trunc('month', mois)::date),
+  fichier    text not null unique check (char_length(fichier) < 200),
+  nom        text not null default '' check (char_length(nom) < 200),
+  depose_le  timestamptz not null default now(),
+  lu_le      timestamptz,
+  a_notifier boolean not null default true,
+  check ((type = 'bulletin') = (mois is not null))
+);
+create unique index if not exists frais_documents_suivi    on public.frais_documents (membre) where type = 'suivi';
+create unique index if not exists frais_documents_bulletin on public.frais_documents (membre, mois) where type = 'bulletin';
+
+-- lecture seule : les écritures passent toutes par les fonctions ci-dessous
+alter table public.frais_documents enable row level security;
+revoke all on public.frais_documents from anon, authenticated;
+grant select on public.frais_documents to authenticated;
+drop policy if exists "voir" on public.frais_documents;
+create policy "voir" on public.frais_documents for select to authenticated using (membre = (select public.frais_mon_id()) or (select public.frais_est_admin()));
+
+-- le fichier est déjà dans le stockage, dans le dossier du salarié ; renvoie { document, ancien } (ancien = fichier remplacé, à effacer)
+create or replace function public.frais_deposer_document(p_membre uuid, p_type text, p_mois date, p_fichier text, p_nom text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare d public.frais_documents; v_ancien text;
+begin
+  if not public.frais_est_admin() then raise exception 'Accès refusé.'; end if;
+  -- verrou sur le salarié : deux dépôts en même temps passent l'un après l'autre
+  perform 1 from public.frais_membres where id = p_membre and role = 'salarie' and actif for update;
+  if not found then raise exception 'Ce salarié n’a pas d’accès actif.'; end if;
+  if coalesce(p_type, '') not in ('suivi', 'bulletin') then raise exception 'Type de document inconnu.'; end if;
+  if p_type = 'bulletin' and (p_mois is null or p_mois < date '2020-01-01' or p_mois > current_date + 62) then raise exception 'Choisissez le mois du bulletin.'; end if;
+  if p_fichier is null or split_part(p_fichier, '/', 1) <> p_membre::text
+     or (p_type = 'bulletin' and p_fichier !~ '\.pdf$') or (p_type = 'suivi' and p_fichier !~ '\.(png|jpg)$')
+     or not exists (select 1 from storage.objects o where o.bucket_id = 'frais-documents' and o.name = p_fichier)
+    then raise exception 'Le fichier n’a pas été reçu. Recommencez.'; end if;
+  delete from public.frais_documents where membre = p_membre and type = p_type and mois is not distinct from (case when p_type = 'bulletin' then date_trunc('month', p_mois)::date end)
+    returning fichier into v_ancien;
+  insert into public.frais_documents (membre, type, mois, fichier, nom)
+    values (p_membre, p_type, case when p_type = 'bulletin' then date_trunc('month', p_mois)::date end, p_fichier, left(coalesce(p_nom, ''), 190)) returning * into d;
+  return jsonb_build_object('document', to_jsonb(d), 'ancien', v_ancien);
+end $$;
+
+-- retire un document ; renvoie son fichier, que la page efface ensuite du stockage
+create or replace function public.frais_retirer_document(p_document uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare f text;
+begin
+  if not public.frais_est_admin() then raise exception 'Accès refusé.'; end if;
+  delete from public.frais_documents where id = p_document returning fichier into f;
+  if f is null then raise exception 'Ce document n’existe plus. Rechargez la page.'; end if;
+  return f;
+end $$;
+
+-- le salarié a ouvert son document
+create or replace function public.frais_document_lu(p_document uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.frais_documents set lu_le = now() where id = p_document and membre = public.frais_mon_id() and lu_le is null
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['frais_deposer_document(uuid, text, date, text, text)', 'frais_retirer_document(uuid)', 'frais_document_lu(uuid)'] loop
+    execute 'revoke all on function public.' || f || ' from public, anon';
+    execute 'grant execute on function public.' || f || ' to authenticated, service_role';
+  end loop;
+end $$;
+
+-- stockage privé, séparé des justificatifs
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('frais-documents', 'frais-documents', false, 10485760, array['application/pdf', 'image/png', 'image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "frais documents : deposer" on storage.objects;
+drop policy if exists "frais documents : voir" on storage.objects;
+drop policy if exists "frais documents : supprimer" on storage.objects;
+create policy "frais documents : deposer" on storage.objects for insert to authenticated
+  with check (bucket_id = 'frais-documents' and (select public.frais_est_admin()));
+-- le salarié n'ouvre un fichier que si la table le lui attribue (les règles de frais_documents s'appliquent aussi ici)
+create policy "frais documents : voir" on storage.objects for select to authenticated
+  using (bucket_id = 'frais-documents' and ((select public.frais_est_admin())
+    or exists (select 1 from public.frais_documents d where d.fichier = objects.name and d.membre = (select public.frais_mon_id()))));
+-- un document encore en ligne ne peut pas être effacé par erreur : il faut d'abord le retirer
+create policy "frais documents : supprimer" on storage.objects for delete to authenticated
+  using (bucket_id = 'frais-documents' and (select public.frais_est_admin()) and not exists (select 1 from public.frais_documents d where d.fichier = objects.name));
 
 notify pgrst, 'reload schema';

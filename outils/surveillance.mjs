@@ -29,7 +29,7 @@ const PAGES = [
   ['Pixel arts', '/pixel-arts/'],
   ['Mes recettes', '/recettes/'],
   ['Mon jardin', '/mon-jardin/'],
-  ['Suivi Frais et IK', '/frais/'],
+  ['MySynapse', '/rh/'],
 ];
 const APPAREILS = [
   ['iPhone', 'webkit', devices['iPhone 13']],
