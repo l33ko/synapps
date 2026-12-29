@@ -29,7 +29,7 @@ jobs:
             exit 1
           fi
           for essai in 1 2 3; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $CLE" \
+            code=$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' -H "apikey: $CLE" \
               'https://zlfgcfexvawijldgiqbu.supabase.co/rest/v1/erreurs?select=id&limit=1') || code=000
             if [ "$code" = 200 ]; then echo "Synapps_test a répondu (200)."; exit 0; fi
             echo "Essai $essai : réponse $code."
