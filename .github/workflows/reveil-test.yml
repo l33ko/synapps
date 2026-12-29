@@ -1,0 +1,39 @@
+# SynApps — garder Synapps_test éveillé
+# L'offre gratuite de Supabase met en pause un projet sans activité depuis 7 jours. Synapps_test
+# ne sert que pendant les versions test : sans ce robot, il s'endort entre deux chantiers.
+# Chaque jour, le robot lit une ligne de la table `erreurs` de Synapps_test, ce qui compte comme une activité.
+# Secret GitHub requis : SUPABASE_TEST_SECRET_KEY (clé secrète de Synapps_test, jamais celle de la production).
+# Si le projet est déjà en pause, ce robot ne le réveille pas : le relancer depuis le tableau de bord Supabase.
+
+name: Réveil de Synapps_test
+
+on:
+  schedule:
+    - cron: '23 4 * * *'     # chaque nuit, 4 h 23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reveiller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lire une ligne dans Synapps_test
+        env:
+          CLE: ${{ secrets.SUPABASE_TEST_SECRET_KEY }}
+        run: |
+          if [ -z "$CLE" ]; then
+            echo "::error::Le secret SUPABASE_TEST_SECRET_KEY n'est pas configuré (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          for essai in 1 2 3; do
+            code=$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' -H "apikey: $CLE" \
+              'https://zlfgcfexvawijldgiqbu.supabase.co/rest/v1/erreurs?select=id&limit=1') || code=000
+            if [ "$code" = 200 ]; then echo "Synapps_test a répondu (200)."; exit 0; fi
+            echo "Essai $essai : réponse $code."
+            sleep 60
+          done
+          echo "::error::Synapps_test ne répond pas (dernier code : $code). Il est peut-être en pause : le relancer depuis le tableau de bord Supabase."
+          exit 1
